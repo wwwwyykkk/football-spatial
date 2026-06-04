@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+*.log
+data_export.json
+*.zip
+*.7z
+__pycache__/
+*.pyc
+.vercel/

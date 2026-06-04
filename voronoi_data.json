@@ -1,0 +1,297 @@
+﻿{
+    "data":  {
+                 "event_uuid":  "85f9c989-a218-4f93-bf87-bc6936cce970",
+                 "type":  "FeatureCollection",
+                 "features":  [
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "home",
+                                                         "player_id":  100001,
+                                                         "player_name":  "Player 100001",
+                                                         "area_sqm":  3116.7214879883554
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "home",
+                                                         "player_id":  100000,
+                                                         "player_name":  "Player 100000",
+                                                         "area_sqm":  3562.7306819236846
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "home",
+                                                         "player_id":  100004,
+                                                         "player_name":  "Player 100004",
+                                                         "area_sqm":  242.5690262854139
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "home",
+                                                         "player_id":  100005,
+                                                         "player_name":  "Player 100005",
+                                                         "area_sqm":  126.4363189758759
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "home",
+                                                         "player_id":  100002,
+                                                         "player_name":  "Player 100002",
+                                                         "area_sqm":  2897.023995363787
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "home",
+                                                         "player_id":  100007,
+                                                         "player_name":  "Player 100007",
+                                                         "area_sqm":  4605.084901926508
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "home",
+                                                         "player_id":  100003,
+                                                         "player_name":  "Player 100003",
+                                                         "area_sqm":  3588.774000044257
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "away",
+                                                         "player_id":  100010,
+                                                         "player_name":  "Player 100010",
+                                                         "area_sqm":  155.9568032287759
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "home",
+                                                         "player_id":  100008,
+                                                         "player_name":  "Player 100008",
+                                                         "area_sqm":  3209.3842030176256
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "home",
+                                                         "player_id":  100009,
+                                                         "player_name":  "Player 100009",
+                                                         "area_sqm":  125.1657962580644
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "away",
+                                                         "player_id":  100012,
+                                                         "player_name":  "Player 100012",
+                                                         "area_sqm":  137.77195554727632
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "home",
+                                                         "player_id":  100006,
+                                                         "player_name":  "Player 100006",
+                                                         "area_sqm":  142.87653043786798
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "away",
+                                                         "player_id":  100011,
+                                                         "player_name":  "Player 100011",
+                                                         "area_sqm":  141.7939447007352
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "away",
+                                                         "player_id":  100016,
+                                                         "player_name":  "Player 100016",
+                                                         "area_sqm":  4527.778678099613
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "away",
+                                                         "player_id":  100013,
+                                                         "player_name":  "Player 100013",
+                                                         "area_sqm":  186.8767660663272
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "away",
+                                                         "player_id":  100014,
+                                                         "player_name":  "Player 100014",
+                                                         "area_sqm":  271.2946136570484
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "away",
+                                                         "player_id":  100015,
+                                                         "player_name":  "Player 100015",
+                                                         "area_sqm":  5816.515674936372
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "away",
+                                                         "player_id":  100018,
+                                                         "player_name":  "Player 100018",
+                                                         "area_sqm":  2748.0739480601137
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  },
+                                  {
+                                      "type":  "Feature",
+                                      "properties":  {
+                                                         "team_type":  "away",
+                                                         "player_id":  100017,
+                                                         "player_name":  "Player 100017",
+                                                         "area_sqm":  1658.1088803690686
+                                                     },
+                                      "geometry":  {
+                                                       "type":  "Polygon",
+                                                       "coordinates":  [
+                                                                           "System.Object[] System.Object[] System.Object[] System.Object[] System.Object[]"
+                                                                       ]
+                                                   }
+                                  }
+                              ],
+                 "summary":  {
+                                 "homeControlRatio":  0.5801455353109201,
+                                 "awayControlRatio":  0.41985446468907994
+                             }
+             }
+}

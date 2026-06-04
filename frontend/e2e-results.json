@@ -1,0 +1,1180 @@
+{
+  "config": {
+    "configFile": "E:\\gis软件工程\\足球\\workspace\\frontend\\playwright.config.ts",
+    "rootDir": "E:/gis软件工程/足球/workspace/frontend/e2e-tests",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "E:/gis软件工程/足球/workspace/frontend/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "E:/gis软件工程/足球/workspace/frontend/e2e-tests",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "e2e-results.json"
+        }
+      ],
+      [
+        "html",
+        {
+          "outputFolder": "e2e-report",
+          "open": "never"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.60.0",
+    "workers": 10,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "football-gis.spec.ts",
+      "file": "football-gis.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "API层 - 后端数据接口",
+          "file": "football-gis.spec.ts",
+          "line": 20,
+          "column": 6,
+          "specs": [
+            {
+              "title": "TC-API-01: 比赛列表API返回数据",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2644,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 比赛列表: 8 场比赛\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:16:33.098Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-79b97a5c65a17d19577c",
+              "file": "football-gis.spec.ts",
+              "line": 21,
+              "column": 7
+            },
+            {
+              "title": "TC-API-02: 比赛包含必要字段",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 122,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 比赛字段完整: Japan vs Spain\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:16:36.715Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-7246db0c07653d45b67f",
+              "file": "football-gis.spec.ts",
+              "line": 30,
+              "column": 7
+            },
+            {
+              "title": "TC-API-03: 空间指标API返回数据",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 160,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ matchId=3857255 控球率: 24% vs 76%\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:16:36.888Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-ef7757d07e2c65260ee7",
+              "file": "football-gis.spec.ts",
+              "line": 42,
+              "column": 7
+            },
+            {
+              "title": "TC-API-04: 时间线API返回事件",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 327,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ matchId=3857255 时间线事件: 4450 条\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:16:37.093Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-19029d3ad01b1b8ca97c",
+              "file": "football-gis.spec.ts",
+              "line": 53,
+              "column": 7
+            },
+            {
+              "title": "TC-API-05: Voronoi API返回GeoJSON",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 844,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ matchId=3857255 Voronoi: 19 个多边形\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:16:37.470Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-dd5ee92e956318cdb4b5",
+              "file": "football-gis.spec.ts",
+              "line": 63,
+              "column": 7
+            }
+          ]
+        },
+        {
+          "title": "UI层 - 页面加载和布局",
+          "file": "football-gis.spec.ts",
+          "line": 79,
+          "column": 6,
+          "specs": [
+            {
+              "title": "TC-UI-01: 页面正常加载",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8712,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 页面结构完整: app-container / side-panel / main-content\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:16:38.360Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-7b05dbccf5cdc8fe2866",
+              "file": "football-gis.spec.ts",
+              "line": 80,
+              "column": 7
+            },
+            {
+              "title": "TC-UI-02: 比赛列表渲染",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9044,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 比赛卡片数: 8\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:16:47.106Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-e8ed601329d7dc8d74cc",
+              "file": "football-gis.spec.ts",
+              "line": 88,
+              "column": 7
+            },
+            {
+              "title": "TC-UI-03: 默认选中第一场比赛",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8626,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 首场比赛已默认选中\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:16:56.201Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-75b4c098ade574ba291c",
+              "file": "football-gis.spec.ts",
+              "line": 96,
+              "column": 7
+            },
+            {
+              "title": "TC-UI-04: 点击切换比赛",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 10762,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 比赛切换成功\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:17:04.857Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-cdcaab0257adf521b0b0",
+              "file": "football-gis.spec.ts",
+              "line": 103,
+              "column": 7
+            }
+          ]
+        },
+        {
+          "title": "球场地图 - Pitch Map",
+          "file": "football-gis.spec.ts",
+          "line": 119,
+          "column": 6,
+          "specs": [
+            {
+              "title": "TC-PITCH-01: 球场画布渲染",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9046,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 球场容器可见\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:17:15.651Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-d319914a72d0cbf55ce5",
+              "file": "football-gis.spec.ts",
+              "line": 120,
+              "column": 7
+            },
+            {
+              "title": "TC-PITCH-02: OpenLayers地图初始化",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8668,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ OpenLayers canvas 已渲染\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:17:24.737Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-cab1b57ee0a6ea9b07f7",
+              "file": "football-gis.spec.ts",
+              "line": 127,
+              "column": 7
+            },
+            {
+              "title": "TC-PITCH-03: 球员点渲染",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11869,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 球场区域存在，球员点通过OpenLayers渲染\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:17:33.442Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-963f998388a450505f89",
+              "file": "football-gis.spec.ts",
+              "line": 134,
+              "column": 7
+            },
+            {
+              "title": "TC-PITCH-04: 球场背景为草坪绿渐变",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8112,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 球场背景为草坪绿渐变\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:17:45.349Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-02bd189094e09530a0eb",
+              "file": "football-gis.spec.ts",
+              "line": 142,
+              "column": 7
+            }
+          ]
+        },
+        {
+          "title": "叠加面板 - Glass Overlays",
+          "file": "football-gis.spec.ts",
+          "line": 151,
+          "column": 6,
+          "specs": [
+            {
+              "title": "TC-OVERLAY-01: 比赛标题栏可见",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8091,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 比赛标题栏可见\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:17:53.483Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-685b589e56f20918f135",
+              "file": "football-gis.spec.ts",
+              "line": 152,
+              "column": 7
+            },
+            {
+              "title": "TC-OVERLAY-02: 标题栏显示比分",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8124,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 比分: 2 - 1\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:18:01.598Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-06b863523a25e78a9e92",
+              "file": "football-gis.spec.ts",
+              "line": 159,
+              "column": 7
+            },
+            {
+              "title": "TC-OVERLAY-03: 玻璃面板有透明效果",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8179,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 玻璃面板透明度: background=rgba(10, 14, 23, 0.75) none repeat scroll 0% 0% / auto padding-box border-box\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:18:09.756Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-66e54a5b8c2a3f0fa8e6",
+              "file": "football-gis.spec.ts",
+              "line": 168,
+              "column": 7
+            },
+            {
+              "title": "TC-OVERLAY-04: Voronoi按钮存在",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7763,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ Voronoi 按钮可见\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:18:17.971Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-88a7284a3c54e37e57b2",
+              "file": "football-gis.spec.ts",
+              "line": 179,
+              "column": 7
+            },
+            {
+              "title": "TC-OVERLAY-05: 时间轴控件可见",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8694,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 时间轴可见\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:18:25.764Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-f28f71c887e4add79668",
+              "file": "football-gis.spec.ts",
+              "line": 186,
+              "column": 7
+            }
+          ]
+        },
+        {
+          "title": "Voronoi图交互",
+          "file": "football-gis.spec.ts",
+          "line": 194,
+          "column": 6,
+          "specs": [
+            {
+              "title": "TC-VOR-01: 点击Voronoi按钮激活",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 15703,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ Voronoi已激活: 隐藏Voronoi\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:18:34.490Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-a8dbd67f19d7d54c24bc",
+              "file": "football-gis.spec.ts",
+              "line": 195,
+              "column": 7
+            },
+            {
+              "title": "TC-VOR-02: Voronoi激活后API被调用",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11693,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ Voronoi API 返回: 19 个多边形\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:18:50.219Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-e0c635d98fa19ecf4280",
+              "file": "football-gis.spec.ts",
+              "line": 208,
+              "column": 7
+            },
+            {
+              "title": "TC-VOR-03: 再次点击隐藏Voronoi",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 16887,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ Voronoi已隐藏\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:19:01.936Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-12af993bce4c3defc527",
+              "file": "football-gis.spec.ts",
+              "line": 225,
+              "column": 7
+            }
+          ]
+        },
+        {
+          "title": "传球网络交互",
+          "file": "football-gis.spec.ts",
+          "line": 240,
+          "column": 6,
+          "specs": [
+            {
+              "title": "TC-PASS-01: 传球网络按钮存在",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8035,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 传球网络按钮可见\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:19:18.846Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-945a75e5993329122131",
+              "file": "football-gis.spec.ts",
+              "line": 241,
+              "column": 7
+            },
+            {
+              "title": "TC-PASS-02: 激活传球网络后面板切换",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 13391,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 传球网络已激活, 标题栏已切换\n"
+                        },
+                        {
+                          "text": "  ✅ 传球网络已关闭\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:19:26.901Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-ffa49399614b6433efb9",
+              "file": "football-gis.spec.ts",
+              "line": 248,
+              "column": 7
+            }
+          ]
+        },
+        {
+          "title": "边界测试",
+          "file": "football-gis.spec.ts",
+          "line": 266,
+          "column": 6,
+          "specs": [
+            {
+              "title": "TC-EDGE-01: 无数据时不崩溃",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7038,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 页面未崩溃\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:19:40.312Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-fd835e8a29b9cb850f89",
+              "file": "football-gis.spec.ts",
+              "line": 267,
+              "column": 7
+            },
+            {
+              "title": "TC-EDGE-02: 多场比赛快速切换",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 17642,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 快速切换无异常\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:19:47.375Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-d5e5a15495016db67b04",
+              "file": "football-gis.spec.ts",
+              "line": 280,
+              "column": 7
+            }
+          ]
+        },
+        {
+          "title": "截图对比 - 视觉验证",
+          "file": "football-gis.spec.ts",
+          "line": 298,
+          "column": 6,
+          "specs": [
+            {
+              "title": "TC-VIS-01: 全场截图",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 10274,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 截图已保存: e2e-screenshots/full-page.png\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:20:05.047Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-03d68017b1bec5465052",
+              "file": "football-gis.spec.ts",
+              "line": 299,
+              "column": 7
+            },
+            {
+              "title": "TC-VIS-02: Voronoi状态截图",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 12306,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "  ✅ 截图已保存: e2e-screenshots/voronoi-view.png\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-06-04T07:20:15.355Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "31f12fd09ef94283693a-6e4e8a784f95c733c0c1",
+              "file": "football-gis.spec.ts",
+              "line": 306,
+              "column": 7
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-06-04T07:16:30.843Z",
+    "duration": 241251.07799999998,
+    "expected": 27,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
