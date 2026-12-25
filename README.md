@@ -16,6 +16,7 @@
 - **传球网络**：由事件聚合物化为 `pass_network_nodes` / `pass_network_edges` 要素表，前端通过要素服务直接加载。
 - **其它分析**：1m 网格热力图、xG 汇总、10 分钟时间轴、球队风格六维画像与球队对比。
 - **可复现数据链路**：Python ETL 支持批量事务、幂等重导、字段语义修正；迁移文件带 sha256 校验与 baseline 记录。
+- **GeoServer 互操作**：同一套 PostGIS 图层通过 REST API 自动发布到 GeoServer 2.28，提供 WFS 2.0、WMS 1.1.1 与 GeoServer OGC API - Features 服务；配置与验证脚本见 [geoserver/setup_geoserver.py](geoserver/setup_geoserver.py) 与 [docs/GEOSERVER.md](docs/GEOSERVER.md)。
 - **可上线部署**：单 Docker 镜像同源托管前端 + API，启动自动迁移；带 Render Blueprint 配置，见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 - **工程化**：Docker Compose、迁移运行器、220 个后端单测、30 个真实 PostGIS 集成测试、97 个前端单测、29 个 Playwright E2E。
 
@@ -32,6 +33,8 @@ flowchart LR
     C --> T["MVT 矢量瓦片<br/>ST_AsMVT /collections/:id/tiles"]
     E --> T
     C --> H["指标接口<br/>/spatial-metrics · /heatmap · /style-dna"]
+    C --> GS["GeoServer 2.28（互操作）<br/>WFS 2.0 / WMS / OGC API"]
+    E --> GS
     F --> G["React + OpenLayers 前端"]
     T --> G
     H --> G
@@ -62,10 +65,12 @@ workspace/
 ├── python-etl/
 │   ├── scripts/etl_statsbomb.py         # StatsBomb → PostGIS 规范表
 │   └── scripts/generate_starter_map.py  # lineups → starter_map.json
+├── geoserver/setup_geoserver.py # GeoServer REST 发布 + WFS/WMS/OGC API 互操作验证
 ├── scripts/                     # setup_database(.py/.ps1) 废弃兼容入口
-├── docs/                        # VORONOI_ANALYSIS.md、DEPLOYMENT.md、截图
+├── docs/                        # VORONOI_ANALYSIS.md、DEPLOYMENT.md、GEOSERVER.md、截图
 ├── Dockerfile / .dockerignore   # 生产镜像：前端构建 + 后端 API + 自动迁移
-├── docker-compose.yml
+├── docker-compose.yml           # 本地 PostGIS + 前后端开发栈
+├── docker-compose.geoserver.yml # 可选 GeoServer 互操作环境
 └── render.yaml / backend/railway.json / frontend/vercel.json
 ```
 
@@ -158,6 +163,7 @@ docker compose up -d --build
 | 前端 lint | `cd frontend && npm run lint` | 通过（ESLint 8 + `@typescript-eslint`） |
 | 前端构建 | `cd frontend && npm run build` | 通过（`tsc && vite build`） |
 | 端到端 | `cd frontend && npx playwright test` | 29 用例通过（需先启动前后端，使用本机 Chrome） |
+| GeoServer 互操作 | `python geoserver/setup_geoserver.py --verify-only` | 5 项 PASS（需先 `docker compose -f docker-compose.geoserver.yml up -d`） |
 
 - `npm run test:db` 依赖 Docker 中可用的 PostGIS 与 `backend/.env` 的 `DATABASE_URL`（`football` 账号需有 `CREATEDB`）；`globalSetup.js` 重建 `football_gis_test`、跑完全部迁移并写入测试种子，`globalTeardown.js` 删除测试库，不触碰开发库 `football_gis`。
 - 真实库用例覆盖：迁移执行记录与 checksum 漂移、SRID 0、要素服务过滤/分页、OGC API 完整化（落地页、conformance、links、`numberMatched`、单要素、queryables）、Voronoi 落库与缓存、整场控域率统一口径、传球网络物化幂等，以及 `ST_AsMVT` 矢量瓦片（TileJSON、过滤、二进制解码、属性白名单、空瓦片与非法坐标）。
@@ -180,6 +186,7 @@ docker compose up -d --build
 
 - 错误统一返回 RFC 7807 Problem Details（`application/problem+json`：`type`/`title`/`status`/`detail`），并保留旧版 `error` 字段兼容既有客户端。
 - `links` 均为相对路径（相对 API 根 `/api/v1`），`next`/`prev` 链接保留 `bbox`、`match_id`、`event_uuid`、`limit`、`offset` 参数，可直接用于 QGIS 等 OGC API - Features 客户端的翻页。
+- 同一套 PostGIS 图层的 GeoServer 发布（WFS 2.0 / WMS 1.1.1 / GeoServer OGC API - Features）与验证步骤见 [docs/GEOSERVER.md](docs/GEOSERVER.md)。
 
 ### 矢量瓦片（MVT，基于 PostGIS `ST_AsMVT`）
 
@@ -256,7 +263,8 @@ docker compose up -d --build
 
 - StatsBomb 360 冻结帧不含球员 ID：ETL 中 actor 与 keeper 精确映射，其余同队球员按出场阵容顺序映射（启发式）；**球队级控域可靠，球员级 Voronoi 归属为近似**。
 - 控域为静态欧氏 Voronoi，整场仅抽样 20 帧；10 分钟时间轴桶若无采样帧会回落到 0.5。
-- OGC API - Features 已实现 Core / GeoJSON / Queryables 常用子集（落地页、`conformance`、`links`、`numberMatched`、单要素、`queryables`、Problem Details）；尚未实现 `datetime`、CQL2 `filter`、多 CRS（`bbox-crs`）、HTML 表示与 OpenAPI 描述，也尚未在 QGIS/GeoServer 中实测互操作。
+- OGC API - Features 已实现 Core / GeoJSON / Queryables 常用子集（落地页、`conformance`、`links`、`numberMatched`、单要素、`queryables`、Problem Details）；尚未实现 `datetime`、CQL2 `filter`、多 CRS（`bbox-crs`）、HTML 表示与 OpenAPI 描述。GeoServer 端互操作已实测通过（WFS / WMS / OGC API - Features，见 [docs/GEOSERVER.md](docs/GEOSERVER.md)）；QGIS 客户端尚未实测。
+- GeoServer 发布时因业务几何为 SRID 0，图层以 `EPSG:3857` + `FORCE_DECLARED` 声明 SRS（米制坐标可直接出图/过滤，但并非真实 Web 墨卡托语义）；如需真实地理配准需为球场局部坐标定义正式 CRS。
 - 矢量瓦片为自定义球场局部矩阵（非 OGC API - Tiles）；异步任务、3D 视图尚未实现；`/pitch-control` 返回 501。
 - 前端仍为单页 `App.tsx`，Voronoi 读取旧接口 `/matches/:id/voronoi`（传球网络与事件瓦片已走要素集合/瓦片服务）；无图层管理/URL 状态。
 - ETL 仅支持 StatsBomb；`TeamStyleService` 为固定阈值启发式，`confidence` 目前为常量 0.8。
@@ -265,7 +273,7 @@ docker compose up -d --build
 
 **下一步（按投入产出排序）**
 
-1. GeoServer / QGIS 互操作验证：QGIS 添加 OGC API - Features 图层读取线上 `/api/v1`，或用 GeoServer 代理发布 WFS。
+1. QGIS 客户端实测：在 QGIS 中添加自研 `/api/v1` 与 GeoServer WFS/OGC API 图层，并补充 SLD 样式与 GeoServer 代理部署。
 2. 控域升级：全帧/步长采样、运动学权重、`control_timeline` 要素表；球队形态与 xT 网格。
 3. 前端拆分（组件/样式/请求缓存）、图层管理器、deck.gl 时空回放。
 4. CI（lint / build / 单测 / 真实 PostGIS 测试）。
