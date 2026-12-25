@@ -6,6 +6,19 @@
 import { mockPool, mockQuery, resetAllMocks } from '../../../__mocks__/pg';
 import { TeamStyleService } from '../../../src/services/TeamStyleService';
 
+function mockTeamQueries(
+  teamName: string,
+  events: { total_events: string; passes: string; shots: string; pressures: string; recoveries: string },
+  passes: { total_passes: string; avg_pass_length: string | null; progressive_passes_ratio: string | null },
+  positions: { avg_x: string | null; stddev_x: string | null }
+) {
+  mockQuery
+    .mockResolvedValueOnce({ rows: [events] })
+    .mockResolvedValueOnce({ rows: [passes] })
+    .mockResolvedValueOnce({ rows: [positions] })
+    .mockResolvedValueOnce({ rows: [{ team_name: teamName }] });
+}
+
 describe('TeamStyleService 白盒单元测试', () => {
   let service: TeamStyleService;
 
@@ -17,20 +30,12 @@ describe('TeamStyleService 白盒单元测试', () => {
   describe('analyzeTeamStyle — 判定覆盖', () => {
 
     test('有完整数据返回6轴指标和archetype', async () => {
-      // 模拟4个SQL查询依次返回
-      mockQuery
-        .mockResolvedValueOnce({ rows: [{ team_name: 'Argentina' }] })
-        .mockResolvedValueOnce({
-          rows: [{
-            total_passes: '600', pass_success_rate: '85', avg_pass_length: '18',
-            total_pressures: '200', total_carries: '150', cross_count: '25',
-            long_ball_count: '80', dribble_count: '60', foul_count: '15'
-          }]
-        })
-        .mockResolvedValueOnce({
-          rows: [{ avg_defensive_distance: '35', possession_pct: '55' }]
-        })
-        .mockResolvedValueOnce({ rows: [{ transition_speed: '12' }] });
+      mockTeamQueries(
+        'Argentina',
+        { total_events: '800', passes: '600', shots: '20', pressures: '200', recoveries: '80' },
+        { total_passes: '600', avg_pass_length: '28', progressive_passes_ratio: '0.25' },
+        { avg_x: '55', stddev_x: '18' }
+      );
 
       const result = await service.analyzeTeamStyle(779, 3869685);
 
@@ -44,11 +49,12 @@ describe('TeamStyleService 白盒单元测试', () => {
     });
 
     test('无匹配数据时返回默认值', async () => {
-      mockQuery
-        .mockResolvedValueOnce({ rows: [{ team_name: 'Unknown' }] })
-        .mockResolvedValueOnce({ rows: [{}] })
-        .mockResolvedValueOnce({ rows: [{}] })
-        .mockResolvedValueOnce({ rows: [{}] });
+      mockTeamQueries(
+        'Unknown',
+        { total_events: '0', passes: '0', shots: '0', pressures: '0', recoveries: '0' },
+        { total_passes: '0', avg_pass_length: null, progressive_passes_ratio: null },
+        { avg_x: null, stddev_x: null }
+      );
 
       const result = await service.analyzeTeamStyle(779);
 
@@ -58,17 +64,12 @@ describe('TeamStyleService 白盒单元测试', () => {
     });
 
     test('matchId未指定时查询最近比赛', async () => {
-      mockQuery
-        .mockResolvedValueOnce({ rows: [{ team_name: 'France' }] })
-        .mockResolvedValueOnce({
-          rows: [{
-            total_passes: '400', pass_success_rate: '80', avg_pass_length: '22',
-            total_pressures: '150', total_carries: '100', cross_count: '30',
-            long_ball_count: '60', dribble_count: '70', foul_count: '20'
-          }]
-        })
-        .mockResolvedValueOnce({ rows: [{ avg_defensive_distance: '40', possession_pct: '45' }] })
-        .mockResolvedValueOnce({ rows: [{ transition_speed: '8' }] });
+      mockTeamQueries(
+        'France',
+        { total_events: '600', passes: '400', shots: '12', pressures: '150', recoveries: '60' },
+        { total_passes: '400', avg_pass_length: '22', progressive_passes_ratio: '0.2' },
+        { avg_x: '50', stddev_x: '15' }
+      );
 
       const result = await service.analyzeTeamStyle(771);
 
@@ -81,32 +82,25 @@ describe('TeamStyleService 白盒单元测试', () => {
   describe('compareTeams — 判定覆盖', () => {
 
     test('两支球队比较返回差异', async () => {
-      // Team A
-      mockQuery.mockResolvedValueOnce({ rows: [{ team_name: 'Argentina' }] });
-      mockQuery.mockResolvedValueOnce({
-        rows: [{ total_passes: '600', pass_success_rate: '85', avg_pass_length: '18',
-          total_pressures: '200', total_carries: '150', cross_count: '25',
-          long_ball_count: '80', dribble_count: '60', foul_count: '15' }]
-      });
-      mockQuery.mockResolvedValueOnce({ rows: [{ avg_defensive_distance: '35', possession_pct: '55' }] });
-      mockQuery.mockResolvedValueOnce({ rows: [{ transition_speed: '12' }] });
-
-      // Team B
-      mockQuery.mockResolvedValueOnce({ rows: [{ team_name: 'France' }] });
-      mockQuery.mockResolvedValueOnce({
-        rows: [{ total_passes: '400', pass_success_rate: '75', avg_pass_length: '22',
-          total_pressures: '150', total_carries: '100', cross_count: '30',
-          long_ball_count: '90', dribble_count: '80', foul_count: '20' }]
-      });
-      mockQuery.mockResolvedValueOnce({ rows: [{ avg_defensive_distance: '40', possession_pct: '45' }] });
-      mockQuery.mockResolvedValueOnce({ rows: [{ transition_speed: '8' }] });
+      mockTeamQueries(
+        'Argentina',
+        { total_events: '800', passes: '600', shots: '20', pressures: '200', recoveries: '80' },
+        { total_passes: '600', avg_pass_length: '28', progressive_passes_ratio: '0.25' },
+        { avg_x: '55', stddev_x: '18' }
+      );
+      mockTeamQueries(
+        'France',
+        { total_events: '700', passes: '420', shots: '15', pressures: '150', recoveries: '70' },
+        { total_passes: '420', avg_pass_length: '22', progressive_passes_ratio: '0.15' },
+        { avg_x: '52', stddev_x: '16' }
+      );
 
       const result = await service.compareTeams(779, 771);
 
-      expect(result.teamA).toBeDefined();
-      expect(result.teamB).toBeDefined();
-      expect(result.differences).toBeDefined();
-      expect(Object.keys(result.differences).length).toBeGreaterThan(0);
+      expect(result.teamA.teamName).toBe('Argentina');
+      expect(result.teamB.teamName).toBe('France');
+      expect(Object.keys(result.differences).length).toBe(6);
+      expect(typeof result.differences.possession).toBe('number');
     });
   });
 });

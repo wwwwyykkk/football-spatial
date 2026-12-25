@@ -46,22 +46,15 @@ export async function getVoronoi(req: Request, res: Response) {
 }
 
 export async function getPitchControl(req: Request, res: Response) {
-  try {
-    const matchId = parseInt(req.params.id);
-    const minute = parseInt(req.query.minute as string) || 45;
-    
-    const controlGrid = await spatialService.calculatePitchControl(matchId, minute);
-    
-    res.json({
-      data: {
-        match_id: matchId,
-        minute,
-        control_grid: controlGrid,
-      },
-    });
-  } catch (error) {
-    res.status(500).json({ error: (error as Error).message });
-  }
+  const matchId = parseInt(req.params.id);
+  const minute = parseInt(req.query.minute as string) || 45;
+
+  // 真实 Pitch Control 模型（Spearman 概率面）尚未接入，不再返回事件密度伪控制网格
+  res.status(501).json({
+    error: 'pitch-control model not implemented yet',
+    detail: '规划以 Spearman Pitch Control 模型在 PostGIS 网格/栅格面上计算，当前接口不返回伪控制网格',
+    meta: { match_id: matchId, minute },
+  });
 }
 
 export async function getHeatmap(req: Request, res: Response) {

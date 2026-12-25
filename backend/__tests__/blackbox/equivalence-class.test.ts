@@ -50,6 +50,7 @@ function createSpatialRepo(): jest.Mocked<ISpatialRepository> {
     getPlayerPositions: jest.fn(), getVoronoiForEvent: jest.fn(),
     savePlayerPositions: jest.fn(), saveVoronoiResult: jest.fn(),
     calculateVoronoi: jest.fn(), getControlMetrics: jest.fn(),
+    getMatchControlMetrics: jest.fn(),
   };
 }
 

@@ -16,6 +16,9 @@ describe('Voronoi 集成测试', () => {
     
     test('IT-VOR-001: 仓储层 + 用例层 - Voronoi 数据和控制率正确返回', async () => {
       mockQuery.mockResolvedValueOnce({ rows: [] });
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ total_area: '9600', home_area: '4800', away_area: '4800' }]
+      });
       
       const mockClient = {
         query: jest.fn(),
@@ -112,8 +115,20 @@ describe('Voronoi 集成测试', () => {
       mockQuery.mockClear();
       mockQuery.mockResolvedValueOnce({
         rows: [
-          { result_data: { playerId: 1, teamType: 'home', area: 4800, geometry: [[[0, 0], [60, 0], [60, 80], [0, 80], [0, 0]]] } },
-          { result_data: { playerId: 2, teamType: 'away', area: 4800, geometry: [[[60, 0], [120, 0], [120, 80], [60, 80], [60, 0]]] } }
+          {
+            player_id: 1,
+            player_name: 'Player 1',
+            team_type: 'home',
+            area_sqm: 4800,
+            geom_json: JSON.stringify({ type: 'Polygon', coordinates: [[[0, 0], [60, 0], [60, 80], [0, 80], [0, 0]]] })
+          },
+          {
+            player_id: 2,
+            player_name: 'Player 2',
+            team_type: 'away',
+            area_sqm: 4800,
+            geom_json: JSON.stringify({ type: 'Polygon', coordinates: [[[60, 0], [120, 0], [120, 80], [60, 80], [60, 0]]] })
+          }
         ]
       });
 
@@ -173,7 +188,10 @@ describe('Voronoi 集成测试', () => {
         'test-uuid'
       );
 
-      expect(mockClient.query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM spatial_results'));
+      expect(mockClient.query).toHaveBeenCalledWith(
+        expect.stringContaining('DELETE FROM voronoi_cells'),
+        expect.anything()
+      );
     });
   });
 });

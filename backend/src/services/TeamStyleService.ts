@@ -5,16 +5,23 @@ export interface TeamStyleDNA {
   teamName: string;
   archetype: string;
   confidence: number;
-  axes: {
-    possession: number;
-    directness: number;
-    pressing: number;
-    width: number;
-    progression: number;
-    transition: number;
-  };
+  possession: number;
+  directness: number;
+  pressing: number;
+  width: number;
+  progression: number;
+  transition: number;
   description: string;
 }
+
+const STYLE_AXES: Array<keyof Pick<TeamStyleDNA, 'possession' | 'directness' | 'pressing' | 'width' | 'progression' | 'transition'>> = [
+  'possession',
+  'directness',
+  'pressing',
+  'width',
+  'progression',
+  'transition',
+];
 
 export class TeamStyleService {
   async analyzeTeamStyle(teamId: number, matchId?: number): Promise<any> {
@@ -73,18 +80,23 @@ export class TeamStyleService {
       const passes = passResult.rows[0];
       const positions = positionResult.rows[0];
 
-      const totalEvents = parseInt(events.total_events) || 1;
-      const totalPasses = Math.max(parseInt(passes.total_passes) || 1, 1);
-      const avgPassLength = parseFloat(passes.avg_pass_length) || 20;
-      const avgX = parseFloat(positions.avg_x) || 60;
-      const stddevX = parseFloat(positions.stddev_x) || 20;
+      const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+      const totalEvents = parseInt(events.total_events) || 0;
+      const totalPasses = parseInt(passes.total_passes) || 0;
+      const avgPassLength = parseFloat(passes.avg_pass_length) || 0;
+      const pressures = parseInt(events.pressures) || 0;
+      const recoveries = parseInt(events.recoveries) || 0;
+      const avgXRaw = positions.avg_x;
+      const hasPosition = avgXRaw !== null && avgXRaw !== undefined && !Number.isNaN(parseFloat(avgXRaw));
+      const avgX = hasPosition ? parseFloat(avgXRaw) : 0;
+      const stddevX = parseFloat(positions.stddev_x) || 0;
 
-      const possession = Math.min(1, totalPasses / totalEvents);
-      const directness = Math.min(1, avgPassLength / 40);
-      const pressing = Math.min(1, Math.max(parseInt(events.pressures) || 0, 10) / 100);
-      const width = Math.min(1, stddevX / 30);
-      const progression = Math.min(1, Math.max(0, (90 - avgX)) / 60);
-      const transition = Math.min(1, Math.max((parseInt(events.recoveries) || 0) + (parseInt(events.pressures) || 0), 20) / 200);
+      const possession = totalEvents > 0 ? clamp01(totalPasses / totalEvents) : 0;
+      const directness = totalPasses > 0 ? clamp01(avgPassLength / 40) : 0;
+      const pressing = clamp01(pressures / 100);
+      const width = clamp01(stddevX / 30);
+      const progression = hasPosition ? clamp01((90 - avgX) / 60) : 0;
+      const transition = clamp01((recoveries + pressures) / 200);
 
       let archetype: string;
       let description: string;
@@ -140,8 +152,8 @@ export class TeamStyleService {
     const teamB = await this.analyzeTeamStyle(teamBId);
 
     const differences: Record<string, number> = {};
-    Object.keys(teamA.axes).forEach(key => {
-      differences[key] = (teamA.axes as any)[key] - (teamB.axes as any)[key];
+    STYLE_AXES.forEach(key => {
+      differences[key] = teamA[key] - teamB[key];
     });
 
     return { teamA, teamB, differences };

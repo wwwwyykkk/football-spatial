@@ -37,20 +37,31 @@ export interface VoronoiCell {
 
 export interface SpatialMetrics {
   matchId: number;
+  /** 控域率口径：voronoi_area = Voronoi 面积统计；unavailable = 无 360 帧 */
+  controlSource?: 'voronoi_area' | 'unavailable';
+  controlSampleFrames?: number;
   homeTeam: {
+    /** Voronoi 面积口径空间控制率（%） */
     controlRatio: number;
+    /** 事件计数口径占比（%），仅作对照 */
+    eventShare?: number;
     avgPassLength: number;
     xg: number;
   };
   awayTeam: {
     controlRatio: number;
+    eventShare?: number;
     avgPassLength: number;
     xg: number;
   };
   timeline: Array<{
     minute: number;
+    /** Voronoi 面积口径控域率（0..1） */
     homeControl: number;
     awayControl: number;
+    /** 事件计数口径占比（0..1） */
+    homeEventShare?: number;
+    awayEventShare?: number;
   }>;
 }
 

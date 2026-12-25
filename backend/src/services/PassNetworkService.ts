@@ -42,23 +42,208 @@ interface PassNetwork {
 }
 
 export class PassNetworkService {
+  /**
+   * 传球网络分析：要素表（pass_network_nodes / pass_network_edges）首次请求时物化，
+   * 之后直接从要素表读取，几何由 PostGIS 生成并统一 SRID 0。
+   */
   async analyzePassNetwork(matchId: number): Promise<PassNetwork> {
     const client = await pool.connect();
-    
+
     try {
-      const passLinks = await this.getPassLinks(client, matchId);
-      const playerNodes = await this.getPlayerNodes(client, matchId, passLinks);
+      const built = await client.query(
+        `SELECT EXISTS(SELECT 1 FROM pass_network_nodes WHERE match_id = $1) AS built`,
+        [matchId]
+      );
+      if (!built.rows[0]?.built) {
+        await this.materializePassNetwork(client, matchId);
+      }
+
+      const nodes = await this.readNodes(client, matchId);
+      const links = await this.readLinks(client, matchId);
       const teamStats = await this.getTeamStats(client, matchId);
-      
+
       return {
         matchId,
-        nodes: playerNodes,
-        links: passLinks,
+        nodes,
+        links,
         teamStats
       };
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * 从 events 聚合出节点/边，写入要素表（按 match_id 幂等替换）。
+   * 几何在 PostGIS 侧用 ST_MakePoint / ST_MakeLine 生成。
+   */
+  private async materializePassNetwork(client: any, matchId: number): Promise<void> {
+    const links = await this.getPassLinks(client, matchId);
+    const nodes = await this.getPlayerNodes(client, matchId, links);
+
+    const nodePayload = nodes.map((node) => ({
+      player_id: node.playerId,
+      player_name: node.playerName,
+      team_type: node.teamType,
+      pass_count: node.passCount,
+      receive_count: node.receiveCount,
+      total_passes: node.totalPasses,
+      is_starter: node.isStarter,
+      avg_x: node.avgX,
+      avg_y: node.avgY
+    }));
+
+    const edgePayload = links.map((link) => ({
+      from_player_id: link.fromPlayerId,
+      from_player_name: link.fromPlayerName,
+      to_player_id: link.toPlayerId,
+      to_player_name: link.toPlayerName,
+      from_team_type: link.fromTeamType,
+      to_team_type: link.toTeamType,
+      pass_count: link.passCount,
+      success_rate: link.successRate,
+      avg_distance: link.avgDistance,
+      avg_x: link.avgX,
+      avg_y: link.avgY,
+      avg_end_x: link.avgEndX,
+      avg_end_y: link.avgEndY
+    }));
+
+    await client.query('BEGIN');
+    try {
+      await client.query('DELETE FROM pass_network_edges WHERE match_id = $1', [matchId]);
+      await client.query('DELETE FROM pass_network_nodes WHERE match_id = $1', [matchId]);
+
+      await client.query(`
+        INSERT INTO pass_network_nodes (
+          match_id, player_id, player_name, team_type,
+          pass_count, receive_count, total_passes, is_starter, geom
+        )
+        SELECT
+          $1, r.player_id, r.player_name, r.team_type,
+          r.pass_count, r.receive_count, r.total_passes, r.is_starter,
+          ST_SetSRID(ST_MakePoint(r.avg_x, r.avg_y), 0)
+        FROM jsonb_to_recordset($2::jsonb) AS r(
+          player_id INTEGER,
+          player_name TEXT,
+          team_type TEXT,
+          pass_count INTEGER,
+          receive_count INTEGER,
+          total_passes INTEGER,
+          is_starter BOOLEAN,
+          avg_x DOUBLE PRECISION,
+          avg_y DOUBLE PRECISION
+        )
+      `, [matchId, JSON.stringify(nodePayload)]);
+
+      await client.query(`
+        INSERT INTO pass_network_edges (
+          match_id, from_player_id, from_player_name, to_player_id, to_player_name,
+          from_team_type, to_team_type, pass_count, success_rate, avg_distance, geom
+        )
+        SELECT
+          $1, r.from_player_id, r.from_player_name, r.to_player_id, r.to_player_name,
+          r.from_team_type, r.to_team_type, r.pass_count, r.success_rate, r.avg_distance,
+          ST_SetSRID(ST_MakeLine(ST_MakePoint(r.avg_x, r.avg_y), ST_MakePoint(r.avg_end_x, r.avg_end_y)), 0)
+        FROM jsonb_to_recordset($2::jsonb) AS r(
+          from_player_id INTEGER,
+          from_player_name TEXT,
+          to_player_id INTEGER,
+          to_player_name TEXT,
+          from_team_type TEXT,
+          to_team_type TEXT,
+          pass_count INTEGER,
+          success_rate DOUBLE PRECISION,
+          avg_distance DOUBLE PRECISION,
+          avg_x DOUBLE PRECISION,
+          avg_y DOUBLE PRECISION,
+          avg_end_x DOUBLE PRECISION,
+          avg_end_y DOUBLE PRECISION
+        )
+      `, [matchId, JSON.stringify(edgePayload)]);
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    }
+  }
+
+  private async readNodes(client: any, matchId: number): Promise<PlayerNode[]> {
+    const result = await client.query(`
+      SELECT
+        player_id,
+        player_name,
+        team_type,
+        pass_count,
+        receive_count,
+        total_passes,
+        is_starter,
+        ST_X(geom) AS avg_x,
+        ST_Y(geom) AS avg_y
+      FROM pass_network_nodes
+      WHERE match_id = $1
+      ORDER BY team_type, player_id
+    `, [matchId]);
+
+    return result.rows.map((row: any) => {
+      const playerId = Number(row.player_id);
+      return {
+        playerId,
+        playerName: row.player_name || `Player ${playerId}`,
+        teamType: row.team_type as 'home' | 'away',
+        avgX: Number(row.avg_x) || 0,
+        avgY: Number(row.avg_y) || 0,
+        passCount: Number(row.pass_count) || 0,
+        receiveCount: Number(row.receive_count) || 0,
+        totalPasses: Number(row.total_passes) || 0,
+        isStarter: row.is_starter !== false
+      };
+    });
+  }
+
+  private async readLinks(client: any, matchId: number): Promise<PassLink[]> {
+    const result = await client.query(`
+      SELECT
+        from_player_id,
+        from_player_name,
+        to_player_id,
+        to_player_name,
+        from_team_type,
+        to_team_type,
+        pass_count,
+        success_rate,
+        avg_distance,
+        ST_X(ST_StartPoint(geom)) AS avg_start_x,
+        ST_Y(ST_StartPoint(geom)) AS avg_start_y,
+        ST_X(ST_EndPoint(geom)) AS avg_end_x,
+        ST_Y(ST_EndPoint(geom)) AS avg_end_y
+      FROM pass_network_edges
+      WHERE match_id = $1
+      ORDER BY pass_count DESC, from_player_id, to_player_id
+    `, [matchId]);
+
+    return result.rows.map((row: any) => this.mapLinkRow(row));
+  }
+
+  private mapLinkRow(row: any): PassLink {
+    const fromPlayerId = Number(row.from_player_id);
+    const toPlayerId = Number(row.to_player_id);
+    return {
+      fromPlayerId,
+      fromPlayerName: row.from_player_name || `Player ${fromPlayerId}`,
+      toPlayerId,
+      toPlayerName: row.to_player_name || `Player ${toPlayerId}`,
+      fromTeamType: row.from_team_type as 'home' | 'away',
+      toTeamType: (row.to_team_type || row.from_team_type) as 'home' | 'away',
+      passCount: Number(row.pass_count) || 0,
+      avgX: Number(row.avg_start_x) || 0,
+      avgY: Number(row.avg_start_y) || 0,
+      avgEndX: Number(row.avg_end_x) || 0,
+      avgEndY: Number(row.avg_end_y) || 0,
+      avgDistance: Number(row.avg_distance) || 0,
+      successRate: Number(row.success_rate) || 0
+    };
   }
 
   private async getPassLinks(client: any, matchId: number): Promise<PassLink[]> {
@@ -135,21 +320,7 @@ export class PassNetworkService {
       ORDER BY pass_count DESC;
     `, [matchId]);
 
-    return result.rows.map((row: any) => ({
-      fromPlayerId: row.from_player_id,
-      fromPlayerName: row.from_player_name || `Player ${row.from_player_id}`,
-      toPlayerId: row.to_player_id,
-      toPlayerName: row.to_player_name || `Player ${row.to_player_id}`,
-      fromTeamType: row.from_team_type as 'home' | 'away',
-      toTeamType: (row.to_team_type || row.from_team_type) as 'home' | 'away',
-      passCount: row.pass_count,
-      avgX: row.avg_start_x || 0,
-      avgY: row.avg_start_y || 0,
-      avgEndX: row.avg_end_x || 0,
-      avgEndY: row.avg_end_y || 0,
-      avgDistance: row.avg_distance || 0,
-      successRate: row.success_rate || 0
-    }));
+    return result.rows.map((row: any) => this.mapLinkRow(row));
   }
 
   private async getPlayerNodes(client: any, matchId: number, passLinks: PassLink[]): Promise<PlayerNode[]> {
@@ -188,16 +359,16 @@ export class PassNetworkService {
     `, [matchId]);
 
     return result.rows.map((row: any) => {
-      const playerId = row.player_id;
+      const playerId = Number(row.player_id);
       const passCount = passLinks.filter(l => l.fromPlayerId === playerId).reduce((sum, l) => sum + l.passCount, 0);
       const receiveCount = passLinks.filter(l => l.toPlayerId === playerId).reduce((sum, l) => sum + l.passCount, 0);
-      
+
       return {
         playerId: playerId,
         playerName: row.player_name || `Player ${playerId}`,
         teamType: row.team_type as 'home' | 'away',
-        avgX: row.avg_x || 0,
-        avgY: row.avg_y || 0,
+        avgX: Number(row.avg_x) || 0,
+        avgY: Number(row.avg_y) || 0,
         passCount,
         receiveCount,
         totalPasses: passCount + receiveCount,
@@ -250,9 +421,9 @@ export class PassNetworkService {
 
     for (const row of result.rows) {
       stats[row.team_type] = {
-        totalPasses: row.total_passes || 0,
-        successRate: row.success_rate || 0,
-        avgDistance: row.avg_distance || 0
+        totalPasses: Number(row.total_passes) || 0,
+        successRate: Number(row.success_rate) || 0,
+        avgDistance: Number(row.avg_distance) || 0
       };
     }
 

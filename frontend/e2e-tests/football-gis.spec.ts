@@ -60,7 +60,7 @@ test.describe('API层 - 后端数据接口', () => {
     console.log(`  ✅ matchId=${matchId} 时间线事件: ${body.data.length} 条`);
   });
 
-  test('TC-API-05: Voronoi API返回GeoJSON', async ({ page, request }) => {
+  test('TC-API-05: Voronoi API返回GeoJSON', async ({ request }) => {
     const matchesResp = await request.get(`${API_URL}/matches`);
     const matchId = (await matchesResp.json()).data[0].match_id;
     const timelineResp = await request.get(`${API_URL}/matches/${matchId}/timeline`);

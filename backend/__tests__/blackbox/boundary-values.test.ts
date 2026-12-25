@@ -155,6 +155,7 @@ describe('黑盒 — 边界值分析', () => {
         getPlayerPositions: jest.fn(), getVoronoiForEvent: jest.fn(),
         savePlayerPositions: jest.fn(), saveVoronoiResult: jest.fn(),
         calculateVoronoi: jest.fn(), getControlMetrics: jest.fn(),
+        getMatchControlMetrics: jest.fn(),
       };
     }
 
@@ -203,6 +204,7 @@ describe('黑盒 — 边界值分析', () => {
         getPlayerPositions: jest.fn(), getVoronoiForEvent: jest.fn(),
         savePlayerPositions: jest.fn(), saveVoronoiResult: jest.fn(),
         calculateVoronoi: jest.fn(), getControlMetrics: jest.fn(),
+        getMatchControlMetrics: jest.fn(),
       };
     }
 

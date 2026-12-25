@@ -28,6 +28,7 @@ function createMockSpatialRepo(): jest.Mocked<ISpatialRepository> {
     saveVoronoiResult: jest.fn(),
     calculateVoronoi: jest.fn(),
     getControlMetrics: jest.fn(),
+    getMatchControlMetrics: jest.fn(),
   };
 }
 

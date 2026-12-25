@@ -7,6 +7,8 @@ module.exports = {
     '^.+\\.ts$': 'ts-jest',
   },
   testMatch: ['**/*.test.ts'],
+  // 真实 PostGIS 集成测试需要独立测试库，走 jest.db.config.js（npm run test:db），不混入单测
+  testPathIgnorePatterns: ['/node_modules/', '/__tests__/integration/db/'],
   moduleNameMapper: {
     '@/(.*)': '<rootDir>/src/$1',
   },

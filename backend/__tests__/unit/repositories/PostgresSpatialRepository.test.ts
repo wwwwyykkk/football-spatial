@@ -42,9 +42,13 @@ describe('PostgresSpatialRepository 白盒单元测试', () => {
     test('TC-D01: 判定=true — 缓存命中(有数据)', async () => {
       mockQuery.mockResolvedValueOnce({
         rows: [{
-          result_data: JSON.stringify({
-            playerId: 100, playerName: 'Test Player', teamType: 'home', area: 500,
-            geometry: [[[0, 0], [120, 0], [120, 80], [0, 80], [0, 0]]]
+          player_id: 100,
+          player_name: 'Test Player',
+          team_type: 'home',
+          area_sqm: 500,
+          geom_json: JSON.stringify({
+            type: 'Polygon',
+            coordinates: [[[0, 0], [120, 0], [120, 80], [0, 80], [0, 0]]]
           })
         }]
       });
@@ -68,7 +72,7 @@ describe('PostgresSpatialRepository 白盒单元测试', () => {
     test('TC-D03: 判定=false — 缓存数据解析异常应降级', async () => {
       mockQuery.mockResolvedValueOnce({
         rows: [{
-          result_data: 'INVALID_JSON{{{'
+          geom_json: 'INVALID_JSON{{{'
         }]
       });
 
@@ -87,9 +91,13 @@ describe('PostgresSpatialRepository 白盒单元测试', () => {
     test('BP-01: 缓存命中路径 (入口→缓存命中→返回缓存)', async () => {
       mockQuery.mockResolvedValueOnce({
         rows: [{
-          result_data: JSON.stringify({
-            playerId: 100, playerName: 'Cached Player', teamType: 'home', area: 500,
-            geometry: [[[0, 0], [120, 0], [120, 80], [0, 80], [0, 0]]]
+          player_id: 100,
+          player_name: 'Cached Player',
+          team_type: 'home',
+          area_sqm: 500,
+          geom_json: JSON.stringify({
+            type: 'Polygon',
+            coordinates: [[[0, 0], [120, 0], [120, 80], [0, 80], [0, 0]]]
           })
         }]
       });
@@ -228,12 +236,7 @@ describe('PostgresSpatialRepository 白盒单元测试', () => {
 
     test('TC-D06: 判定=true — 基于Voronoi面积计算控制率', async () => {
       mockQuery.mockResolvedValueOnce({
-        rows: [
-          { result_data: JSON.stringify({ playerId: 100, playerName: 'H1', teamType: 'home', area: 3000, geometry: [] }) },
-          { result_data: JSON.stringify({ playerId: 101, playerName: 'H2', teamType: 'home', area: 2000, geometry: [] }) },
-          { result_data: JSON.stringify({ playerId: 200, playerName: 'A1', teamType: 'away', area: 2500, geometry: [] }) },
-          { result_data: JSON.stringify({ playerId: 201, playerName: 'A2', teamType: 'away', area: 2100, geometry: [] }) },
-        ]
+        rows: [{ total_area: '9600', home_area: '5000', away_area: '4600' }]
       });
 
       const result = await repo.getControlMetrics(3869685, 'test-uuid');
@@ -243,22 +246,107 @@ describe('PostgresSpatialRepository 白盒单元测试', () => {
       expect(result.homeControlRatio + result.awayControlRatio).toBeCloseTo(1.0, 1);
     });
 
-    test('TC-D07: 判定=false — 无缓存时基于球员数量计算', async () => {
-      mockQuery.mockResolvedValueOnce({ rows: [] });  // 缓存未命中
-
-      // player_positions查询
+    test('TC-D07: 判定=false — 无缓存时先计算 Voronoi 再按面积汇总', async () => {
       mockQuery.mockResolvedValueOnce({
-        rows: [
-          { team_type: 'home', count: '11' },
-          { team_type: 'away', count: '10' },
-        ]
+        rows: [{ total_area: '0', home_area: '0', away_area: '0' }]
       });
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ total_area: '9300', home_area: '6300', away_area: '3000' }]
+      });
+      const calculateSpy = jest.spyOn(repo, 'calculateVoronoi').mockResolvedValue([
+        { playerId: 1, playerName: 'H1', teamType: 'home', area: 3300, geometry: [] },
+        { playerId: 2, playerName: 'H2', teamType: 'home', area: 3000, geometry: [] },
+        { playerId: 3, playerName: 'A1', teamType: 'away', area: 3000, geometry: [] },
+      ]);
 
       const result = await repo.getControlMetrics(3869685, 'test-uuid-no-cache');
 
-      expect(result.homeControlRatio).toBeCloseTo(11 / 21, 2);
-      expect(result.awayControlRatio).toBeCloseTo(10 / 21, 2);
+      expect(calculateSpy).toHaveBeenCalledWith(3869685, 'test-uuid-no-cache');
+      expect(result.homeControlRatio).toBeCloseTo(6300 / 9300, 2);
+      expect(result.awayControlRatio).toBeCloseTo(3000 / 9300, 2);
       expect(result.homeControlRatio + result.awayControlRatio).toBeCloseTo(1.0, 1);
+      calculateSpy.mockRestore();
+    });
+  });
+
+  // ================================================================
+  // 整场控域率: getMatchControlMetrics — 采样帧 Voronoi 面积聚合
+  // ================================================================
+  describe('getMatchControlMetrics — 采样帧面积聚合', () => {
+
+    test('按帧/球队面积汇总整场比例，并按事件分钟归入 10 分钟桶', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          { event_uuid: 'frame-1', minute: 5, team_type: 'home', area: '5000' },
+          { event_uuid: 'frame-1', minute: 5, team_type: 'away', area: '4600' },
+          { event_uuid: 'frame-2', minute: 65, team_type: 'home', area: '4000' },
+          { event_uuid: 'frame-2', minute: 65, team_type: 'away', area: '5600' },
+        ],
+      });
+
+      const result = await repo.getMatchControlMetrics(3869685);
+
+      expect(result.sampleFrames).toBe(2);
+      expect(result.homeRatio).toBeCloseTo(9000 / 19200, 5);
+      expect(result.awayRatio).toBeCloseTo(10200 / 19200, 5);
+      expect(result.buckets).toHaveLength(10);
+      expect(result.buckets[0]).toEqual({
+        minute: 0,
+        homeRatio: 5000 / 9600,
+        awayRatio: 4600 / 9600,
+      });
+      expect(result.buckets[6].minute).toBe(60);
+      expect(result.buckets[6].homeRatio).toBeCloseTo(4000 / 9600, 5);
+      expect(result.buckets[6].awayRatio).toBeCloseTo(5600 / 9600, 5);
+      // 无采样帧的桶回退 0.5/0.5
+      expect(result.buckets[1]).toEqual({ minute: 10, homeRatio: 0.5, awayRatio: 0.5 });
+
+      const sql = mockQuery.mock.calls[0][0] as string;
+      expect(sql).toContain('ST_VoronoiPolygons');
+      expect(sql).toContain('ST_MakeEnvelope(0, 0, 120, 80, 0)');
+      expect(sql).toContain('NTILE');
+      expect(sql).toContain('INSERT INTO voronoi_cells');
+      expect(sql).toContain('ON CONFLICT (match_id, event_uuid, player_id)');
+      expect(mockQuery.mock.calls[0][1]).toEqual([3869685, 20]);
+    });
+
+    test('无 360 帧时 sampleFrames=0，比例与桶均为 0.5', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [] });
+
+      const result = await repo.getMatchControlMetrics(3869685);
+
+      expect(result.sampleFrames).toBe(0);
+      expect(result.homeRatio).toBe(0.5);
+      expect(result.awayRatio).toBe(0.5);
+      expect(result.buckets).toHaveLength(10);
+      result.buckets.forEach((bucket) => {
+        expect(bucket.homeRatio).toBe(0.5);
+        expect(bucket.awayRatio).toBe(0.5);
+      });
+    });
+
+    test('minute 超过 99 归入 90 分钟桶；minute 为空只计入整场比例', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          { event_uuid: 'frame-1', minute: 92, team_type: 'home', area: '6000' },
+          { event_uuid: 'frame-1', minute: 92, team_type: 'away', area: '3600' },
+          { event_uuid: 'frame-2', minute: null, team_type: 'away', area: '2400' },
+        ],
+      });
+
+      const result = await repo.getMatchControlMetrics(3869685);
+
+      expect(result.sampleFrames).toBe(2);
+      expect(result.homeRatio).toBeCloseTo(6000 / 12000, 5);
+      expect(result.buckets[9].minute).toBe(90);
+      expect(result.buckets[9].homeRatio).toBeCloseTo(6000 / 9600, 5);
+      expect(result.buckets[9].awayRatio).toBeCloseTo(3600 / 9600, 5);
+    });
+
+    test('数据库异常向上传播', async () => {
+      mockQuery.mockRejectedValueOnce(new Error('Voronoi query failed'));
+
+      await expect(repo.getMatchControlMetrics(3869685)).rejects.toThrow('Voronoi query failed');
     });
   });
 

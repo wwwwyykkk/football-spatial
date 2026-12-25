@@ -17,6 +17,9 @@ describe('Voronoi 系统测试', () => {
     
     test('ST-FUNC-001: 完整 Voronoi 计算流程 - 无严重错误', async () => {
       mockQuery.mockResolvedValueOnce({ rows: [] });
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ total_area: '9600', home_area: '4800', away_area: '4800' }]
+      });
       
       const mockClient = {
         query: jest.fn(),
@@ -104,17 +107,28 @@ describe('Voronoi 系统测试', () => {
   describe('恢复测试', () => {
     
     test('ST-REC-001: 数据库连接失败后恢复', async () => {
-      mockQuery.mockResolvedValueOnce({ rows: [] });
+      mockQuery.mockResolvedValue({ rows: [] });
       
       (mockPool as any).connect = jest.fn()
         .mockRejectedValueOnce(new Error('Database connection failed'))
-        .mockResolvedValueOnce({
+        .mockResolvedValue({
           query: jest.fn()
             .mockResolvedValueOnce({
               rows: [
                 { player_id: 1, player_name: 'Player 1', team_type: 'home', x: 60, y: 40, point_geom: {} }
               ]
-            }),
+            })
+            .mockResolvedValueOnce({
+              rows: [{
+                player_id: 1,
+                player_name: 'Player 1',
+                team_type: 'home',
+                voronoi_idx: 0,
+                clipped_geom: JSON.stringify({ coordinates: [[[0, 0], [120, 0], [120, 80], [0, 80], [0, 0]]] }),
+                area: 9600
+              }]
+            })
+            .mockResolvedValue({}),
           release: jest.fn()
         });
 

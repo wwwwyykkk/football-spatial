@@ -1,0 +1,239 @@
+# FootballGIS
+
+基于 **PostGIS + OGC API - Features 风格要素服务 + OpenLayers** 的足球时空分析系统：把比赛事件、球员 360 冻结帧与空间分析结果统一建模为可查询、可过滤、可复算的地理要素图层。
+
+> 定位：一套以 PostGIS 为唯一空间事实来源、所有分析由 SQL / 物化要素表产出、所有结果以要素服务开放的时空数据平台。足球是应用场景，同一套架构可迁移到物流轨迹、场馆/交通分析等场景。
+
+![主界面](docs/screenshots/full-page.png)
+
+![Voronoi 空间控制](docs/screenshots/voronoi-view.png)
+
+## 核心特性
+
+- **GIS 要素服务**：`layer_catalog` 驱动的 `/api/v1/collections`、`/:id`、`/:id/items`，支持 `bbox`、`match_id`、`event_uuid`、`limit/offset` 过滤，返回 GeoJSON FeatureCollection。
+- **Voronoi 空间控制率**：PostGIS `ST_VoronoiPolygons`（`extend_to` 覆盖整个 120×80 球场）+ 最近球员映射 + 裁剪，单元落库 `voronoi_cells`；整场控制率按面积口径聚合，事件占比仅作对照。
+- **传球网络**：由事件聚合物化为 `pass_network_nodes` / `pass_network_edges` 要素表，前端通过要素服务直接加载。
+- **其它分析**：1m 网格热力图、xG 汇总、10 分钟时间轴、球队风格六维画像与球队对比。
+- **可复现数据链路**：Python ETL 支持批量事务、幂等重导、字段语义修正；迁移文件带 sha256 校验与 baseline 记录。
+- **工程化**：Docker Compose、迁移运行器、212 个后端单测、21 个真实 PostGIS 集成测试、94 个前端单测、27 个 Playwright E2E。
+
+## 整体架构
+
+```mermaid
+flowchart LR
+    A["StatsBomb Open Data<br/>events / lineups / three-sixty"] --> B["Python ETL<br/>etl_statsbomb.py"]
+    B --> C[("PostGIS 规范表<br/>matches / players / events / player_positions")]
+    C --> D["空间分析 SQL<br/>Voronoi / 控域率 / 传球网络 / 热力"]
+    D --> E[("物化要素表<br/>voronoi_cells / pass_network_nodes / pass_network_edges")]
+    C --> F["OGC API - Features 风格要素服务<br/>/collections /items"]
+    E --> F
+    C --> H["指标接口<br/>/spatial-metrics · /heatmap · /style-dna"]
+    F --> G["React + OpenLayers 前端"]
+    H --> G
+```
+
+### 空间参考约定
+
+- 全部几何列统一 **SRID 0**，球场局部米制坐标：`x ∈ [0, 120]`、`y ∈ [0, 80]`，全场面积 9600 m²。
+- `geometry_columns` 中所有业务表 `srid = 0`；前端用 `proj4` / 归一化函数映射到画布。
+- StatsBomb 360 冻结帧偶有原始坐标略微越出边线（约 0.7%），Voronoi 会在球场包络内裁剪。
+
+## 项目结构
+
+```text
+workspace/
+├── backend/                     # Node.js 20 + Express + TypeScript API
+│   ├── migrations/              # 001–010 SQL 迁移（仅追加，不修改历史）
+│   ├── scripts/migrate.js       # 迁移运行器（校验和 / baseline / status）
+│   ├── src/
+│   │   ├── controllers/         # match / spatial / team / gis 接口
+│   │   ├── services/            # 要素服务、传球网络、热力、球队风格
+│   │   ├── repositories/        # Postgres + PostGIS SQL
+│   │   └── use-cases/           # 指标、Voronoi 用例
+│   └── __tests__/               # 单测 + 集成测试；integration/db 为真实 PostGIS
+├── frontend/                    # React 18 + Vite + TypeScript + OpenLayers 9
+│   ├── src/                     # App / components / services / utils / tests
+│   └── e2e-tests/               # Playwright E2E
+├── python-etl/
+│   ├── scripts/etl_statsbomb.py         # StatsBomb → PostGIS 规范表
+│   └── scripts/generate_starter_map.py  # lineups → starter_map.json
+├── scripts/                     # setup_database(.py/.ps1) 废弃兼容入口
+├── docs/                        # VORONOI_ANALYSIS.md、截图
+├── docker-compose.yml
+└── render.yaml / backend/railway.json / frontend/vercel.json
+```
+
+## 数据来源
+
+- **StatsBomb Open Data**（FIFA World Cup 2022，competition 43 / season 106）：
+  `football_data/statsbomb/{matches_43_106.json, events/, lineups/, three-sixty/}`。
+- 原始数据约 520 MB，不随仓库提交。ETL 默认按以下顺序查找数据目录：
+  `STATSBOMB_DATA_DIR` → `workspace/football_data/statsbomb` → `workspace/../football_data/statsbomb`。
+- 当前示例库已导入 24 场世界杯比赛：**93,429 条事件、80,895 帧 360、1,219,578 条球员位置、509 名球员、20 支球队**。
+
+## 快速开始
+
+### 0. 前置条件
+
+- Node.js 20+（开发环境验证过 Node 26）
+- Docker Desktop（`postgis/postgis:15-3.4`）
+- Python 3.10+（`psycopg2-binary`）——仅在导入数据时需要
+- 本机 Chrome（仅运行 Playwright 时需要）
+
+### 1. 启动数据库并迁移
+
+```bash
+cd workspace
+docker compose up -d postgres
+
+cd backend
+cp .env.example .env
+npm ci
+npm run migrate          # 全新库会顺序执行 001–010
+npm run migrate:status   # 查看每个迁移的应用状态
+```
+
+> 已有业务表但没有 `schema_migrations` 记录的历史库：先 `npm run migrate:baseline` 记录基线，再 `npm run migrate`。
+> 已应用的迁移文件不可修改（校验和不一致会报错），结构变更请新增迁移文件。
+
+### 2. 导入数据（首次需要）
+
+```bash
+# 在 workspace/ 下
+python -m pip install -r python-etl/requirements.txt
+python python-etl/scripts/etl_statsbomb.py --match-id 3869685   # 也可传逗号分隔的多个 match_id
+python python-etl/scripts/generate_starter_map.py               # 生成 starter_map.json（首发判定）
+```
+
+- ETL 每场一个事务：先清理该场派生缓存（`voronoi_cells`、`pass_network_nodes/edges`、`spatial_analysis_results`）与旧 `events/player_positions`，再 upsert 球队/比赛/球员并批量写入事件与位置；可重复执行。
+- `events.has_360_frame` 与 `events.visible_area` 由 `three-sixty` 文件推导。
+- 示例：`--match-id 3869685` 导入约 4,407 条事件、3,683 帧、61,451 条位置，耗时约 3 秒。
+
+### 3. 启动后端与前端
+
+```bash
+# 终端 1：后端（端口 3000）
+cd workspace/backend
+npm run build && npm start     # 或 npm run dev（ts-node）
+
+# 终端 2：前端（端口 5173，Vite 代理 /api → localhost:3000）
+cd workspace/frontend
+npm ci
+npm run dev
+```
+
+打开 <http://localhost:5173>，左侧选择比赛即可查看球场、Voronoi、时间轴、空间指标、传球网络与球队风格。
+
+也可以用 Docker Compose 一键启动全部服务（后端容器启动时自动执行迁移）：
+
+```bash
+cd workspace
+docker compose up -d --build
+```
+
+> 生产部署：前端可部署到 Vercel 等静态托管（设置 `VITE_API_BASE_URL` 指向后端）；后端需要 **支持 PostGIS 的 PostgreSQL**（本地 Docker、云服务器、Supabase 等）。仓库里的 `render.yaml`、`backend/railway.json` 是早期试验配置，使用前请确认目标平台的 PostGIS 扩展可用性。
+
+## 测试
+
+| 范围 | 命令（对应目录） | 当前结果 |
+|---|---|---|
+| 后端单元/集成（mock DB） | `cd backend && npm test` | 21 套件 / 212 用例通过 |
+| 真实 PostGIS 集成测试 | `cd backend && npm run test:db` | 21 用例通过（独立库 `football_gis_test`，自动重建/清理） |
+| 后端构建 | `cd backend && npm run build` | 通过 |
+| 前端单测 | `cd frontend && npm test` | 4 文件 / 94 用例通过 |
+| 前端 lint | `cd frontend && npm run lint` | 通过（ESLint 8 + `@typescript-eslint`） |
+| 前端构建 | `cd frontend && npm run build` | 通过（`tsc && vite build`） |
+| 端到端 | `cd frontend && npx playwright test` | 27 用例通过（需先启动前后端，使用本机 Chrome） |
+
+- `npm run test:db` 依赖 Docker 中可用的 PostGIS 与 `backend/.env` 的 `DATABASE_URL`（`football` 账号需有 `CREATEDB`）；`globalSetup.js` 重建 `football_gis_test`、跑完全部迁移并写入测试种子，`globalTeardown.js` 删除测试库，不触碰开发库 `football_gis`。
+- 真实库用例覆盖：迁移执行记录与 checksum 漂移、SRID 0、要素服务过滤/分页、Voronoi 落库与缓存、整场控域率统一口径、传球网络物化幂等。
+
+## API 一览
+
+### 要素服务（OGC API - Features 风格）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/collections` | 列出 `layer_catalog` 注册的全部图层及统计信息 |
+| GET | `/api/v1/collections/:layerId` | 单个图层元数据 |
+| GET | `/api/v1/collections/:layerId/items` | 要素查询：`bbox=minx,miny,maxx,maxy`、`match_id`、`event_uuid`、`limit`（默认 100 / 最大 1000）、`offset` |
+
+已注册图层：`pitch`、`events`、`player_positions`、`voronoi_cells`、`pass_network_nodes`、`pass_network_edges`。
+
+### 业务接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/health` | 健康检查（含 `mockMode`） |
+| GET | `/api/v1/matches?page=&limit=` | 比赛列表（分页） |
+| GET | `/api/v1/matches/:id` | 比赛详情 |
+| GET | `/api/v1/matches/:id/timeline` | 事件时间线 |
+| GET | `/api/v1/matches/:id/events?type=` | 事件列表（可按类型过滤） |
+| GET | `/api/v1/matches/:id/player-positions?event_uuid=` | 某事件帧的球员位置 |
+| GET | `/api/v1/matches/:id/voronoi?event_uuid=` | 单帧 Voronoi（无缓存时计算并写入 `voronoi_cells`） |
+| GET | `/api/v1/matches/:id/spatial-metrics` | 整场空间控制率（Voronoi 面积口径）、xG、传球长度、10 分钟时间轴 |
+| GET | `/api/v1/matches/:id/passing-network` | 传球网络（首次请求物化到要素表，之后直接读取） |
+| GET | `/api/v1/matches/:id/heatmap?team=home\|away` | 80×120 事件起点热力矩阵 |
+| GET | `/api/v1/matches/:id/pitch-control` | 返回 `501`：Spearman 概率控制面尚未实现，不返回伪数据 |
+| GET | `/api/v1/teams/:id/style-dna` | 球队风格六维画像 |
+| GET | `/api/v1/teams/compare?team_a=&team_b=` | 两队风格对比 |
+
+`USE_MOCK=true` 会启用演示数据分支（`collections*` 仍始终访问数据库）。
+
+## 数据模型与口径
+
+| 表 | 作用 |
+|---|---|
+| `teams` / `players` / `matches` | 规范实体表 |
+| `events` | 事件（起点 `start_geom`、终点 `end_geom`、`event_params` JSONB、`has_360_frame`、`visible_area`） |
+| `player_positions` | 360 冻结帧球员位置（`match_id, event_uuid, frame_idx, player_id, team_type, is_actor, is_keeper, geom`） |
+| `voronoi_cells` | 每帧每球员 Voronoi 单元与 `area_sqm`（空间分析物化要素表） |
+| `pass_network_nodes` / `pass_network_edges` | 传球网络节点/边要素表（按 `match_id` 物化） |
+| `layer_catalog` | 图层目录：表名、几何列、主键、过滤字段、是否派生 |
+| `schema_migrations` | 迁移版本、文件名、sha256、耗时、baseline 标记 |
+
+关键口径：
+
+- **空间控制率** = 球队 Voronoi 面积 / 总覆盖面积；单帧面积合计应为 9600 m²；整场取 `NTILE(20)` 均匀抽样的 20 帧；`eventShare` 仅作事件计数对照。详见 [docs/VORONOI_ANALYSIS.md](docs/VORONOI_ANALYSIS.md)。
+- **xG**：射门事件 `statsbomb_xg` 求和。
+- **传球网络**：从 `events` 的 `pass.recipient` / `pass.outcome` 聚合，边几何为平均起点到平均终点的 LineString。
+- **首发判定**：`starter_map.json` 由 `generate_starter_map.py` 从 lineups 生成（`positions[0].from == "00:00"`）。
+
+## 实测数据与性能基线
+
+环境：Windows + Docker Desktop（`postgis/postgis:15-3.4`）+ Node 26 + 24 场世界杯数据（2026-12-25 实测）。
+
+| 项目 | 数值 |
+|---|---|
+| 数据规模 | 24 场 / 93,429 事件 / 80,895 帧 360 / 1,219,578 条位置 / 509 球员 / 20 球队 |
+| 数据一致性 | `has_360_frame`、`visible_area` 与 360 帧数均为 80,895；`geometry_columns` 非 0 SRID 为 0 |
+| `GET /collections` | 约 115–127 ms（6 图层） |
+| `GET /matches/:id/spatial-metrics` | 约 0.55 s（含 20 帧 Voronoi 重算，首次约 0.8 s） |
+| `GET /matches/:id/passing-network` | 缓存命中约 47–55 ms，首次物化约 0.65 s |
+| `GET /matches/:id/heatmap` | 约 12 ms |
+| `GET /collections/player_positions/items?limit=1000` | 约 116 ms |
+| 单帧 Voronoi | 20 个单元，面积合计 9600.00 m² |
+
+## 已知限制与下一步
+
+**已知限制**
+
+- StatsBomb 360 冻结帧不含球员 ID：ETL 中 actor 与 keeper 精确映射，其余同队球员按出场阵容顺序映射（启发式）；**球队级控域可靠，球员级 Voronoi 归属为近似**。
+- 控域为静态欧氏 Voronoi，整场仅抽样 20 帧；10 分钟时间轴桶若无采样帧会回落到 0.5。
+- 接口中的要素服务是 OGC API - Features 风格子集：尚无 `/conformance`、`links`、`numberMatched`、`queryables`。
+- 尚无矢量瓦片（MVT）、异步任务、3D 视图；`/pitch-control` 返回 501。
+- 前端仍为单页 `App.tsx`，Voronoi 读取旧接口 `/matches/:id/voronoi`（传球网络已走要素集合）；无图层管理/URL 状态。
+- ETL 仅支持 StatsBomb；`TeamStyleService` 为固定阈值启发式，`confidence` 目前为常量 0.8。
+- `scripts/setup_database.py/.ps1` 仅为废弃兼容入口；schema 唯一来源是 `backend/migrations` + `migrate.js`。
+
+**下一步（按投入产出排序）**
+
+1. 矢量瓦片：PostGIS `ST_AsMVT` + OpenLayers MVT 图层。
+2. OGC API 完整化 + GeoServer/QGIS 互操作验证。
+3. 控域升级：全帧/步长采样、运动学权重、`control_timeline` 要素表；球队形态与 xT 网格。
+4. 前端拆分（组件/样式/请求缓存）、图层管理器、deck.gl 时空回放。
+5. CI（lint / build / 单测 / 真实 PostGIS 测试）与线上 demo。
+
+## 数据致谢
+
+数据来源为 **StatsBomb Open Data**（<https://github.com/statsbomb/open-data>），仅用于学习、研究与作品展示；StatsBomb 为其数据与标识的权利人。

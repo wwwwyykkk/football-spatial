@@ -33,10 +33,10 @@ describe('Spatial API 集成测试', () => {
   });
 
   describe('GET /api/v1/matches/:id/pitch-control', () => {
-    test('500 — 数据库错误', async () => {
-      mockQuery.mockRejectedValueOnce(new Error('Grid error'));
+    test('501 — 真实模型未接入，不再返回伪控制网格', async () => {
       const res = await request(app).get('/api/v1/matches/3869685/pitch-control');
-      expect(res.status).toBe(500);
+      expect(res.status).toBe(501);
+      expect(res.body.error).toContain('pitch-control model not implemented');
     });
   });
 
@@ -45,6 +45,16 @@ describe('Spatial API 集成测试', () => {
       const res = await request(app).get('/api/v1/matches/3869685/heatmap').query({ team: 'invalid' });
       expect(res.status).toBe(400);
       expect(res.body.error).toContain('team must be home or away');
+    });
+
+    test('200 — 返回 80×120 热力矩阵', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ x: 30, y: 40, cnt: 2 }],
+      });
+      const res = await request(app).get('/api/v1/matches/3869685/heatmap').query({ team: 'home' });
+      expect(res.status).toBe(200);
+      expect(res.body.data.heatmap).toHaveLength(80);
+      expect(res.body.data.heatmap[40][30]).toBeCloseTo(1, 5);
     });
 
     test('500 — 数据库错误', async () => {

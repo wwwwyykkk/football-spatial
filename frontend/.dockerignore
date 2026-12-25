@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.env
+.env.*
+.vercel
+e2e-screenshots
+playwright-report
+test-results

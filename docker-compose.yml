@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgis/postgis:15-3.4
@@ -12,7 +10,7 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./backend/migrations:/docker-entrypoint-initdb.d
+      # schema 由迁移运行器管理：cd workspace/backend && npm run migrate（不再挂载 migrations 到 initdb）
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U football -d football_gis"]
       interval: 5s
@@ -29,16 +27,18 @@ services:
     environment:
       DATABASE_URL: postgresql://football:football_pwd@postgres:5432/football_gis
       NODE_ENV: development
-      PORT: 3001
+      PORT: 3000
     ports:
-      - "3001:3001"
+      - "3000:3000"
     depends_on:
       postgres:
         condition: service_healthy
+    command: sh -c "npm run migrate && npm run dev"
     networks:
       - football-gis-network
     volumes:
       - ./backend:/app
+      - /app/node_modules
 
   frontend:
     build:
@@ -46,9 +46,9 @@ services:
       dockerfile: Dockerfile
     container_name: football-gis-frontend
     environment:
-      REACT_APP_API_URL: http://localhost:3001
+      VITE_API_PROXY_TARGET: http://backend:3000
     ports:
-      - "3000:3000"
+      - "5173:5173"
     depends_on:
       - backend
     networks:

@@ -17,14 +17,11 @@ describe('PostgresSpatialRepository 白盒单元测试', () => {
           player_id: 1,
           player_name: 'Player 1',
           team_type: 'home',
-          area: 100,
-          result_data: {
-            playerId: 1,
-            playerName: 'Player 1',
-            teamType: 'home',
-            area: 100,
-            geometry: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]
-          }
+          area_sqm: 100,
+          geom_json: JSON.stringify({
+            type: 'Polygon',
+            coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]
+          })
         }]
       });
 
@@ -162,14 +159,11 @@ describe('PostgresSpatialRepository 白盒单元测试', () => {
           player_id: 1,
           player_name: 'Player 1',
           team_type: 'home',
-          area: 100,
-          result_data: {
-            playerId: 1,
-            playerName: 'Player 1',
-            teamType: 'home',
-            area: 100,
-            geometry: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]
-          }
+          area_sqm: 100,
+          geom_json: JSON.stringify({
+            type: 'Polygon',
+            coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]
+          })
         }]
       });
 
@@ -239,7 +233,7 @@ describe('PostgresSpatialRepository 白盒单元测试', () => {
       const result = await repository.calculateVoronoi(3869685, 'test-uuid');
       
       expect(result).toHaveLength(2);
-      expect(mockClient.query).toHaveBeenCalledTimes(5);
+      expect(mockClient.query).toHaveBeenCalledTimes(7);
     });
 
     test('UT-VOR-009: 基本路径测试 - 完整路径无缓存→有球员→空间连接失败→降级方案', async () => {
@@ -311,10 +305,7 @@ describe('PostgresSpatialRepository 白盒单元测试', () => {
     
     test('UT-CTRL-001: 语句覆盖 - 有 Voronoi 缓存基于面积计算', async () => {
       mockQuery.mockResolvedValueOnce({
-        rows: [
-          { result_data: { playerId: 1, teamType: 'home', area: 3000 } },
-          { result_data: { playerId: 2, teamType: 'away', area: 2000 } }
-        ]
+        rows: [{ total_area: '5000', home_area: '3000', away_area: '2000' }]
       });
 
       const result = await repository.getControlMetrics(3869685, 'test-uuid');
@@ -323,72 +314,89 @@ describe('PostgresSpatialRepository 白盒单元测试', () => {
       expect(result.awayControlRatio).toBe(0.4);
     });
 
-    test('UT-CTRL-002: 判定覆盖 - 无 Voronoi 缓存基于球员数量计算', async () => {
-      mockQuery.mockResolvedValueOnce({ rows: [] });
+    test('UT-CTRL-002: 判定覆盖 - 无 Voronoi 缓存时先计算再按面积汇总', async () => {
       mockQuery.mockResolvedValueOnce({
-        rows: [
-          { team_type: 'home', count: 5 },
-          { team_type: 'away', count: 5 }
-        ]
+        rows: [{ total_area: '0', home_area: '0', away_area: '0' }]
       });
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ total_area: '5000', home_area: '2500', away_area: '2500' }]
+      });
+      const calculateSpy = jest.spyOn(repository, 'calculateVoronoi').mockResolvedValue([
+        { playerId: 1, playerName: 'H1', teamType: 'home', area: 2500, geometry: [] },
+        { playerId: 2, playerName: 'A1', teamType: 'away', area: 2500, geometry: [] }
+      ]);
 
       const result = await repository.getControlMetrics(3869685, 'test-uuid');
-      
+
+      expect(calculateSpy).toHaveBeenCalledTimes(1);
       expect(result.homeControlRatio).toBe(0.5);
       expect(result.awayControlRatio).toBe(0.5);
+      calculateSpy.mockRestore();
     });
 
-    test('UT-CTRL-003: 条件覆盖 - 主队球员=0, 客队球员=11', async () => {
-      mockQuery.mockResolvedValueOnce({ rows: [] });
+    test('UT-CTRL-003: 条件覆盖 - 无位置数据时返回 50/50', async () => {
       mockQuery.mockResolvedValueOnce({
-        rows: [{ team_type: 'away', count: 11 }]
+        rows: [{ total_area: '0', home_area: '0', away_area: '0' }]
       });
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ total_area: '0', home_area: '0', away_area: '0' }]
+      });
+      const calculateSpy = jest.spyOn(repository, 'calculateVoronoi').mockResolvedValue([]);
 
       const result = await repository.getControlMetrics(3869685, 'test-uuid');
-      
-      expect(result.homeControlRatio).toBe(0);
-      expect(result.awayControlRatio).toBe(1);
+
+      expect(result.homeControlRatio).toBe(0.5);
+      expect(result.awayControlRatio).toBe(0.5);
+      calculateSpy.mockRestore();
     });
 
-    test('UT-CTRL-004: 条件覆盖 - 主队球员=11, 客队球员=0', async () => {
-      mockQuery.mockResolvedValueOnce({ rows: [] });
+    test('UT-CTRL-004: 条件覆盖 - 只有主队面积时主队控制率=1', async () => {
       mockQuery.mockResolvedValueOnce({
-        rows: [{ team_type: 'home', count: 11 }]
+        rows: [{ total_area: '0', home_area: '0', away_area: '0' }]
       });
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ total_area: '4800', home_area: '4800', away_area: '0' }]
+      });
+      const calculateSpy = jest.spyOn(repository, 'calculateVoronoi').mockResolvedValue([
+        { playerId: 1, playerName: 'H1', teamType: 'home', area: 4800, geometry: [] }
+      ]);
 
       const result = await repository.getControlMetrics(3869685, 'test-uuid');
-      
+
       expect(result.homeControlRatio).toBe(1);
       expect(result.awayControlRatio).toBe(0);
+      calculateSpy.mockRestore();
     });
 
-    test('UT-CTRL-005: 条件覆盖 - 主队球员=5, 客队球员=5', async () => {
-      mockQuery.mockResolvedValueOnce({ rows: [] });
+    test('UT-CTRL-005: 条件覆盖 - 只有客队面积时客队控制率=1', async () => {
       mockQuery.mockResolvedValueOnce({
-        rows: [
-          { team_type: 'home', count: 5 },
-          { team_type: 'away', count: 5 }
-        ]
+        rows: [{ total_area: '0', home_area: '0', away_area: '0' }]
       });
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ total_area: '4800', home_area: '0', away_area: '4800' }]
+      });
+      const calculateSpy = jest.spyOn(repository, 'calculateVoronoi').mockResolvedValue([
+        { playerId: 1, playerName: 'A1', teamType: 'away', area: 4800, geometry: [] }
+      ]);
 
       const result = await repository.getControlMetrics(3869685, 'test-uuid');
-      
-      expect(result.homeControlRatio).toBe(0.5);
-      expect(result.awayControlRatio).toBe(0.5);
+
+      expect(result.homeControlRatio).toBe(0);
+      expect(result.awayControlRatio).toBe(1);
+      calculateSpy.mockRestore();
     });
 
     test('UT-CTRL-006: 判定覆盖 - 总面积=0的边界情况', async () => {
-      mockQuery.mockResolvedValueOnce({
-        rows: [
-          { result_data: { playerId: 1, teamType: 'home', area: 0 } },
-          { result_data: { playerId: 2, teamType: 'away', area: 0 } }
-        ]
+      mockQuery.mockResolvedValue({
+        rows: [{ total_area: '0', home_area: '0', away_area: '0' }]
       });
+      const calculateSpy = jest.spyOn(repository, 'calculateVoronoi').mockResolvedValue([]);
 
       const result = await repository.getControlMetrics(3869685, 'test-uuid');
       
       expect(result.homeControlRatio).toBe(0.5);
       expect(result.awayControlRatio).toBe(0.5);
+      calculateSpy.mockRestore();
     });
   });
 });

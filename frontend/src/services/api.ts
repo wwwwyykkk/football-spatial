@@ -1,7 +1,7 @@
 import type { Match, SpatialMetrics, TeamStyleDNA } from '../types/api';
 
-const isDev = !!(import.meta as any).env?.DEV;
-const BASE_URL = isDev ? '/api/v1' : 'https://football-spatial-api.loca.lt/api/v1';
+// API 基地址由构建环境变量提供；开发态走 Vite 代理，生产部署需配置 VITE_API_BASE_URL
+const BASE_URL: string = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
 
 export async function fetchMatches(page: number = 1, limit: number = 20): Promise<{ data: Match[]; pagination: { page: number; limit: number; total_items: number } }> {
   const response = await fetch(`${BASE_URL}/matches?page=${page}&limit=${limit}`);
@@ -132,5 +132,44 @@ export async function fetchMatchTimeline(matchId: number): Promise<{
   data: MatchEvent[] 
 }> {
   const response = await fetch(`${BASE_URL}/matches/${matchId}/timeline`);
+  return response.json();
+}
+
+export interface GeoJsonFeature<P = Record<string, any>> {
+  type: 'Feature';
+  id?: string | number;
+  geometry: { type: string; coordinates: any };
+  properties: P;
+}
+
+export interface GeoJsonFeatureCollection<P = Record<string, any>> {
+  type: 'FeatureCollection';
+  features: Array<GeoJsonFeature<P>>;
+  numberReturned?: number;
+}
+
+export interface CollectionItemsQuery {
+  match_id?: number;
+  event_uuid?: string;
+  bbox?: string;
+  limit?: number;
+  offset?: number;
+}
+
+// OGC API - Features 风格要素查询：/collections/:layerId/items
+export async function fetchCollectionItems<P = Record<string, any>>(
+  layerId: string,
+  params: CollectionItemsQuery = {}
+): Promise<GeoJsonFeatureCollection<P>> {
+  const search = new URLSearchParams();
+  if (params.match_id !== undefined) search.set('match_id', String(params.match_id));
+  if (params.event_uuid !== undefined) search.set('event_uuid', params.event_uuid);
+  if (params.bbox !== undefined) search.set('bbox', params.bbox);
+  if (params.limit !== undefined) search.set('limit', String(params.limit));
+  if (params.offset !== undefined) search.set('offset', String(params.offset));
+
+  const query = search.toString();
+  const url = `${BASE_URL}/collections/${layerId}/items${query ? `?${query}` : ''}`;
+  const response = await fetch(url);
   return response.json();
 }

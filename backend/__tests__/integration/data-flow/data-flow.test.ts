@@ -135,17 +135,18 @@ describe('数据流集成测试', () => {
       mockConnect.mockResolvedValue(mockClient);
 
       mockQuery
+        .mockResolvedValueOnce({ rows: [{ built: true }] })  // 要素表已物化
         .mockResolvedValueOnce({
           rows: [
-            { from_player_id: 100, from_player_name: 'Messi', to_player_id: 101, to_player_name: 'Suarez', from_team_type: 'home', to_team_type: 'home', pass_count: 25, avg_start_x: 60, avg_start_y: 50, avg_end_x: 70, avg_end_y: 45, avg_distance: 12.5, success_rate: 92 },
-            { from_player_id: 100, from_player_name: 'Messi', to_player_id: 200, to_player_name: 'Ronaldo', from_team_type: 'home', to_team_type: 'away', pass_count: 5, avg_start_x: 55, avg_start_y: 48, avg_end_x: 30, avg_end_y: 40, avg_distance: 28, success_rate: 60 },
+            { player_id: 100, player_name: 'Messi', team_type: 'home', avg_x: 58, avg_y: 48, pass_count: 30, receive_count: 0, total_passes: 30, is_starter: true },
+            { player_id: 101, player_name: 'Suarez', team_type: 'home', avg_x: 72, avg_y: 42, pass_count: 0, receive_count: 25, total_passes: 25, is_starter: true },
+            { player_id: 200, player_name: 'Ronaldo', team_type: 'away', avg_x: 32, avg_y: 38, pass_count: 0, receive_count: 5, total_passes: 5, is_starter: true },
           ],
         })
         .mockResolvedValueOnce({
           rows: [
-            { player_id: 100, player_name: 'Messi', team_type: 'home', avg_x: 58, avg_y: 48 },
-            { player_id: 101, player_name: 'Suarez', team_type: 'home', avg_x: 72, avg_y: 42 },
-            { player_id: 200, player_name: 'Ronaldo', team_type: 'away', avg_x: 32, avg_y: 38 },
+            { from_player_id: 100, from_player_name: 'Messi', to_player_id: 101, to_player_name: 'Suarez', from_team_type: 'home', to_team_type: 'home', pass_count: 25, avg_start_x: 60, avg_start_y: 50, avg_end_x: 70, avg_end_y: 45, avg_distance: 12.5, success_rate: 92 },
+            { from_player_id: 100, from_player_name: 'Messi', to_player_id: 200, to_player_name: 'Ronaldo', from_team_type: 'home', to_team_type: 'away', pass_count: 5, avg_start_x: 55, avg_start_y: 48, avg_end_x: 30, avg_end_y: 40, avg_distance: 28, success_rate: 60 },
           ],
         })
         .mockResolvedValueOnce({

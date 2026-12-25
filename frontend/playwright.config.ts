@@ -23,9 +23,5 @@ export default defineConfig({
       },
     },
   ],
-  reporter: [
-    ['list'],
-    ['json', { outputFile: 'e2e-results.json' }],
-    ['html', { outputFolder: 'e2e-report', open: 'never' }],
-  ],
+  reporter: [['list']],
 });

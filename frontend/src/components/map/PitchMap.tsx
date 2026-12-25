@@ -1,5 +1,8 @@
 import { useEffect, useRef, useCallback } from 'react';
 import Map from 'ol/Map';
+import { unByKey } from 'ol/Observable';
+import type { EventsKey } from 'ol/events';
+import GeoJSON from 'ol/format/GeoJSON';
 import View from 'ol/View';
 import { Vector as VectorLayer } from 'ol/layer';
 import { Vector as VectorSource } from 'ol/source';
@@ -9,6 +12,7 @@ import Feature from 'ol/Feature';
 import proj4 from 'proj4';
 import { register } from 'ol/proj/proj4';
 import { get as getProjection } from 'ol/proj';
+import type { GeoJsonFeature } from '../../services/api';
 
 proj4.defs(
   'FOOTBALL',
@@ -42,6 +46,17 @@ interface PitchMapProps {
   players: PlayerData[];
   voronoiCells: VoronoiCellData[];
   showVoronoi: boolean;
+  showPassNetwork?: boolean;
+  passNetworkNodes?: GeoJsonFeature[];
+  passNetworkEdges?: GeoJsonFeature[];
+  passNetworkTeam?: 'home' | 'away' | 'both';
+}
+
+const TOOLTIP_STYLE =
+  'position:absolute;background:rgba(10,14,23,0.92);color:#fff;padding:6px 12px;border-radius:8px;font-size:11px;pointer-events:none;z-index:100;white-space:nowrap;border:1px solid rgba(255,255,255,0.1);backdrop-filter:blur(8px);';
+
+function getTeamColor(teamType: 'home' | 'away'): string {
+  return teamType === 'home' ? '#e74c3c' : '#3498db';
 }
 
 const HOME_COLORS = [
@@ -91,12 +106,24 @@ function generateArcPoints(cx: number, cy: number, radius: number, startAngle: n
   return points;
 }
 
-export function PitchMap({ players, voronoiCells, showVoronoi }: PitchMapProps) {
+export function PitchMap({
+  players,
+  voronoiCells,
+  showVoronoi,
+  showPassNetwork = false,
+  passNetworkNodes = [],
+  passNetworkEdges = [],
+  passNetworkTeam = 'both',
+}: PitchMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<Map | null>(null);
   const voronoiLayerRef = useRef<any>(null);
   const playerLayerRef = useRef<any>(null);
+  const passEdgeLayerRef = useRef<any>(null);
+  const passNodeLayerRef = useRef<any>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const voronoiPointerKeyRef = useRef<EventsKey | null>(null);
+  const passPointerKeyRef = useRef<EventsKey | null>(null);
 
   const createPitchLayer = useCallback(() => {
     const features: Feature[] = [];
@@ -319,24 +346,48 @@ export function PitchMap({ players, voronoiCells, showVoronoi }: PitchMapProps) 
     });
 
     return () => {
+      if (voronoiPointerKeyRef.current) {
+        unByKey(voronoiPointerKeyRef.current);
+        voronoiPointerKeyRef.current = null;
+      }
+      if (passPointerKeyRef.current) {
+        unByKey(passPointerKeyRef.current);
+        passPointerKeyRef.current = null;
+      }
+      if (tooltipRef.current) {
+        tooltipRef.current.remove();
+        tooltipRef.current = null;
+      }
       if (mapInstance.current) {
         mapInstance.current.dispose();
+        mapInstance.current = null;
       }
     };
   }, [createPitchLayer]);
 
   useEffect(() => {
-    if (!mapInstance.current || !showVoronoi) {
+    const map = mapInstance.current;
+
+    const removeVoronoiLayer = () => {
       if (voronoiLayerRef.current) {
-        mapInstance.current?.removeLayer(voronoiLayerRef.current);
+        map?.removeLayer(voronoiLayerRef.current);
         voronoiLayerRef.current = null;
       }
+    };
+
+    const removePointerListener = () => {
+      if (voronoiPointerKeyRef.current) {
+        unByKey(voronoiPointerKeyRef.current);
+        voronoiPointerKeyRef.current = null;
+      }
+    };
+
+    removeVoronoiLayer();
+    removePointerListener();
+
+    if (!map || !showVoronoi || showPassNetwork) {
       if (tooltipRef.current) tooltipRef.current.style.display = 'none';
       return;
-    }
-
-    if (voronoiLayerRef.current) {
-      mapInstance.current.removeLayer(voronoiLayerRef.current);
     }
 
     if (voronoiCells.length > 0) {
@@ -378,15 +429,14 @@ export function PitchMap({ players, voronoiCells, showVoronoi }: PitchMapProps) 
         },
       });
 
-      const map = mapInstance.current;
-      map.on('pointermove', (evt) => {
+      voronoiPointerKeyRef.current = map.on('pointermove', (evt) => {
         const hit = map.hasFeatureAtPixel(evt.pixel, { layerFilter: (l) => l === voronoiLayerRef.current });
         const target = map.getTargetElement();
 
         if (!tooltipRef.current) {
           const div = document.createElement('div');
           div.className = 'voronoi-tooltip';
-          div.style.cssText = 'position:absolute;background:rgba(10,14,23,0.92);color:#fff;padding:6px 12px;border-radius:8px;font-size:11px;pointer-events:none;z-index:100;white-space:nowrap;border:1px solid rgba(255,255,255,0.1);backdrop-filter:blur(8px);';
+          div.style.cssText = TOOLTIP_STYLE;
           target.appendChild(div);
           tooltipRef.current = div;
         }
@@ -408,16 +458,23 @@ export function PitchMap({ players, voronoiCells, showVoronoi }: PitchMapProps) 
 
       map.addLayer(voronoiLayerRef.current);
     }
-  }, [voronoiCells, showVoronoi]);
+
+    return () => {
+      removePointerListener();
+      removeVoronoiLayer();
+      if (tooltipRef.current) tooltipRef.current.style.display = 'none';
+    };
+  }, [voronoiCells, showVoronoi, showPassNetwork]);
 
   useEffect(() => {
     if (!mapInstance.current) return;
 
     if (playerLayerRef.current) {
       mapInstance.current.removeLayer(playerLayerRef.current);
+      playerLayerRef.current = null;
     }
 
-    if (players.length > 0) {
+    if (players.length > 0 && !showPassNetwork) {
       const features = players.map(player => {
         const point = new Point([player.x, player.y]);
         const feature = new Feature({
@@ -426,6 +483,7 @@ export function PitchMap({ players, voronoiCells, showVoronoi }: PitchMapProps) 
           playerName: player.playerName,
           teamType: player.teamType,
           isKeeper: player.isKeeper,
+          isStarter: player.isStarter,
         });
         return feature;
       });
@@ -462,7 +520,181 @@ export function PitchMap({ players, voronoiCells, showVoronoi }: PitchMapProps) 
 
       mapInstance.current.addLayer(playerLayerRef.current);
     }
-  }, [players]);
+  }, [players, showPassNetwork]);
+
+  // 传球网络要素图层：直接渲染 /collections/pass_network_nodes|edges 返回的 GeoJSON 要素
+  useEffect(() => {
+    const map = mapInstance.current;
+
+    const removeLayers = () => {
+      if (passEdgeLayerRef.current) {
+        map?.removeLayer(passEdgeLayerRef.current);
+        passEdgeLayerRef.current = null;
+      }
+      if (passNodeLayerRef.current) {
+        map?.removeLayer(passNodeLayerRef.current);
+        passNodeLayerRef.current = null;
+      }
+    };
+
+    const removePointerListener = () => {
+      if (passPointerKeyRef.current) {
+        unByKey(passPointerKeyRef.current);
+        passPointerKeyRef.current = null;
+      }
+    };
+
+    removeLayers();
+    removePointerListener();
+
+    if (!map || !showPassNetwork) {
+      if (tooltipRef.current) tooltipRef.current.style.display = 'none';
+      return;
+    }
+
+    if (passNetworkNodes.length === 0 && passNetworkEdges.length === 0) {
+      return;
+    }
+
+    const format = new GeoJSON();
+    const readOptions = {
+      dataProjection: PITCH_PROJECTION,
+      featureProjection: PITCH_PROJECTION,
+    };
+
+    // 边与节点在要素表中的几何已是球场局部米制坐标（SRID 0），无需再投影转换
+    const edgeFeatures = format
+      .readFeatures({ type: 'FeatureCollection', features: passNetworkEdges } as any, readOptions)
+      .filter((feature) => {
+        if (passNetworkTeam === 'both') return true;
+        const props = feature.getProperties();
+        return props.from_team_type === passNetworkTeam && props.to_team_type === passNetworkTeam;
+      });
+
+    const nodeFeatures = format
+      .readFeatures({ type: 'FeatureCollection', features: passNetworkNodes } as any, readOptions)
+      .filter((feature) => passNetworkTeam === 'both' || feature.getProperties().team_type === passNetworkTeam);
+
+    const maxPassCount = edgeFeatures.reduce(
+      (max, feature) => Math.max(max, Number(feature.get('pass_count')) || 0),
+      1
+    );
+    const maxTotalPasses = nodeFeatures.reduce(
+      (max, feature) => Math.max(max, Number(feature.get('total_passes')) || 0),
+      1
+    );
+    const getNodeSize = (totalPasses: number) => 6 + (totalPasses / maxTotalPasses) * 6;
+
+    if (edgeFeatures.length > 0) {
+      passEdgeLayerRef.current = new VectorLayer({
+        source: new VectorSource({ features: edgeFeatures }),
+        zIndex: 10,
+        style: (feature: any) => {
+          const props = feature.getProperties();
+          const count = Number(props.pass_count) || 0;
+          return new Style({
+            stroke: new Stroke({
+              color: getTeamColor(props.from_team_type),
+              width: 1 + (count / maxPassCount) * 4,
+              lineCap: 'round',
+            }),
+          });
+        },
+      });
+      map.addLayer(passEdgeLayerRef.current);
+    }
+
+    if (nodeFeatures.length > 0) {
+      passNodeLayerRef.current = new VectorLayer({
+        source: new VectorSource({ features: nodeFeatures }),
+        zIndex: 20,
+        style: (feature: any) => {
+          const props = feature.getProperties();
+          const totalPasses = Number(props.total_passes) || 0;
+          const size = getNodeSize(totalPasses);
+          const isStarter = props.is_starter !== false;
+          return [
+            new Style({
+              image: new CircleStyle({
+                radius: size,
+                fill: new Fill({ color: getTeamColor(props.team_type) }),
+                stroke: new Stroke({
+                  color: isStarter ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.6)',
+                  width: 1.5,
+                  lineDash: isStarter ? undefined : [4, 3],
+                }),
+              }),
+              text: new Text({
+                text: String(props.pass_count ?? ''),
+                fill: new Fill({ color: '#fff' }),
+                font: 'bold 10px sans-serif',
+              }),
+            }),
+            new Style({
+              text: new Text({
+                text: props.player_name || '',
+                fill: new Fill({ color: 'rgba(255,255,255,0.9)' }),
+                font: 'bold 10px sans-serif',
+                stroke: new Stroke({ color: 'rgba(0,0,0,0.7)', width: 3 }),
+                offsetY: -(size + 8),
+                textBaseline: 'bottom',
+              }),
+            }),
+          ];
+        },
+      });
+      map.addLayer(passNodeLayerRef.current);
+    }
+
+    passPointerKeyRef.current = map.on('pointermove', (evt) => {
+      let hitFeature: any = null;
+      let hitLayer: any = null;
+
+      map.forEachFeatureAtPixel(
+        evt.pixel,
+        (feature, layer) => {
+          if (layer === passNodeLayerRef.current || layer === passEdgeLayerRef.current) {
+            hitFeature = feature;
+            hitLayer = layer;
+            return true;
+          }
+          return false;
+        },
+        { hitTolerance: 4 }
+      );
+
+      const target = map.getTargetElement();
+      if (!tooltipRef.current) {
+        const div = document.createElement('div');
+        div.className = 'voronoi-tooltip';
+        div.style.cssText = TOOLTIP_STYLE;
+        target.appendChild(div);
+        tooltipRef.current = div;
+      }
+
+      if (!hitFeature) {
+        tooltipRef.current.style.display = 'none';
+        return;
+      }
+
+      const props = hitFeature.getProperties();
+      if (hitLayer === passNodeLayerRef.current) {
+        tooltipRef.current.innerHTML = `<strong>${props.player_name}</strong>${props.is_starter === false ? ' (替补)' : ''}<br/>传球: ${props.pass_count} · 接球: ${props.receive_count}`;
+      } else {
+        const successRate = Number(props.success_rate) || 0;
+        tooltipRef.current.innerHTML = `<strong>${props.from_player_name} → ${props.to_player_name}</strong><br/>${props.pass_count} 次传球 · 成功率 ${successRate.toFixed(1)}%`;
+      }
+      tooltipRef.current.style.display = 'block';
+      tooltipRef.current.style.left = `${evt.pixel[0] + 14}px`;
+      tooltipRef.current.style.top = `${evt.pixel[1] + 14}px`;
+    });
+
+    return () => {
+      removePointerListener();
+      removeLayers();
+      if (tooltipRef.current) tooltipRef.current.style.display = 'none';
+    };
+  }, [showPassNetwork, passNetworkNodes, passNetworkEdges, passNetworkTeam]);
 
   return (
     <div className="pitch-map-container">

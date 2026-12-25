@@ -3,7 +3,7 @@ import {
   fetchMatches, fetchMatchById, fetchMatchEvents,
   fetchVoronoi, fetchSpatialMetrics, fetchPassingNetwork,
   fetchPlayerPositions, fetchMatchTimeline,
-  checkHealth,
+  checkHealth, fetchCollectionItems,
 } from '../services/api';
 
 describe('API Service — fetch 接口单元测试', () => {
@@ -174,6 +174,73 @@ describe('API Service — fetch 接口单元测试', () => {
       const result = await fetchMatchTimeline(1);
       expect(result.data).toHaveLength(1);
       expect(result.data[0].player_name).toBe('Messi');
+    });
+  });
+
+  describe('fetchCollectionItems — OGC API Features 要素查询', () => {
+    test('无参数时请求 /collections/:layerId/items', async () => {
+      const collection = { type: 'FeatureCollection', features: [], numberReturned: 0 };
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        json: vi.fn().mockResolvedValue(collection),
+      });
+
+      const result = await fetchCollectionItems('pitch');
+      expect(result.type).toBe('FeatureCollection');
+
+      const calls = (globalThis.fetch as any).mock.calls[0];
+      expect(calls[0]).toBe('/api/v1/collections/pitch/items');
+    });
+
+    test('带 match_id 与 limit 参数并返回 GeoJSON 要素', async () => {
+      const collection = {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            id: 1,
+            geometry: { type: 'Point', coordinates: [60, 40] },
+            properties: { player_name: 'Messi', team_type: 'home', pass_count: 30 },
+          },
+        ],
+        numberReturned: 1,
+      };
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        json: vi.fn().mockResolvedValue(collection),
+      });
+
+      const result = await fetchCollectionItems('pass_network_nodes', { match_id: 3869685, limit: 1000 });
+      expect(result.features).toHaveLength(1);
+      expect(result.features[0].geometry.type).toBe('Point');
+      expect(result.features[0].properties.pass_count).toBe(30);
+
+      const calls = (globalThis.fetch as any).mock.calls[0];
+      expect(calls[0]).toContain('/collections/pass_network_nodes/items');
+      expect(calls[0]).toContain('match_id=3869685');
+      expect(calls[0]).toContain('limit=1000');
+    });
+
+    test('支持 bbox / offset / event_uuid 参数', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        json: vi.fn().mockResolvedValue({ type: 'FeatureCollection', features: [] }),
+      });
+
+      await fetchCollectionItems('pass_network_edges', {
+        match_id: 1,
+        event_uuid: 'evt-001',
+        bbox: '0,0,60,40',
+        limit: 2,
+        offset: 5,
+      });
+
+      const calls = (globalThis.fetch as any).mock.calls[0];
+      expect(calls[0]).toContain('event_uuid=evt-001');
+      expect(calls[0]).toContain('bbox=0%2C0%2C60%2C40');
+      expect(calls[0]).toContain('offset=5');
+    });
+
+    test('fetch 失败应抛出异常', async () => {
+      globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network error'));
+      await expect(fetchCollectionItems('pass_network_nodes', { match_id: 1 })).rejects.toThrow('Network error');
     });
   });
 });

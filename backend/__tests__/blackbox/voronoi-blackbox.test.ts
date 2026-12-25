@@ -166,23 +166,21 @@ describe('Voronoi 黑盒测试', () => {
     });
 
     test('BVA-VOR-007: 面积边界值 - 面积 = 0', async () => {
-      mockQuery.mockResolvedValueOnce({
-        rows: [{
-          result_data: { playerId: 1, teamType: 'home', area: 0, geometry: [[[0, 0], [120, 0], [120, 80], [0, 80], [0, 0]]] }
-        }]
+      mockQuery.mockResolvedValue({
+        rows: [{ total_area: '0', home_area: '0', away_area: '0' }]
       });
+      const calculateSpy = jest.spyOn(repository, 'calculateVoronoi').mockResolvedValue([]);
 
       const result = await repository.getControlMetrics(3869685, 'test-uuid');
       
       expect(result.homeControlRatio).toBe(0.5);
       expect(result.awayControlRatio).toBe(0.5);
+      calculateSpy.mockRestore();
     });
 
     test('BVA-VOR-008: 面积边界值 - 面积 = 9600 (球场总面积)', async () => {
       mockQuery.mockResolvedValueOnce({
-        rows: [{
-          result_data: { playerId: 1, teamType: 'home', area: 9600, geometry: [[[0, 0], [120, 0], [120, 80], [0, 80], [0, 0]]] }
-        }]
+        rows: [{ total_area: '9600', home_area: '9600', away_area: '0' }]
       });
 
       const result = await repository.getControlMetrics(3869685, 'test-uuid');

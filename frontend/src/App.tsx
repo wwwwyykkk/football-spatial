@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { PitchMap } from './components/map/PitchMap';
 import { TimelineSlider } from './components/panels/TimelineSlider';
 import { RadarChart } from './components/charts/RadarChart';
-import { PassNetworkChart } from './components/charts/PassNetworkChart';
 import { 
   fetchMatches, 
   fetchSpatialMetrics, 
@@ -12,11 +11,33 @@ import {
   fetchMatchTimeline,
   fetchVoronoi,
   fetchPassingNetwork,
+  fetchCollectionItems,
   type PlayerPosition,
-  type MatchEvent
+  type MatchEvent,
+  type GeoJsonFeature
 } from './services/api';
 import type { Match, SpatialMetrics as SpatialMetricsType, TeamStyleDNA } from './types/api';
 import { normalizeX, normalizeY } from './utils/pitchUtils';
+
+async function findValidEventUuid(matchId: number, events: MatchEvent[]): Promise<string | null> {
+  const candidates = events.filter(e => e.event_type === 'Pass' || e.event_type === 'Shot').slice(0, 5);
+  if (candidates.length === 0) return events[0]?.event_id || null;
+  try {
+    for (const event of candidates) {
+      try {
+        const result = await fetchPlayerPositions(matchId, event.event_id);
+        if (result.data && result.data.length > 0) {
+          return event.event_id;
+        }
+      } catch {
+        continue;
+      }
+    }
+  } catch {
+    // fallback
+  }
+  return candidates[0]?.event_id || events[0]?.event_id || null;
+}
 
 function App() {
   const [matches, setMatches] = useState<Match[]>([]);
@@ -33,10 +54,13 @@ function App() {
   const [passNetwork, setPassNetwork] = useState<any>(null);
   const [showPassNetwork, setShowPassNetwork] = useState(false);
   const [passNetworkTeam, setPassNetworkTeam] = useState<'home' | 'away' | 'both'>('both');
+  const [passNetworkNodes, setPassNetworkNodes] = useState<GeoJsonFeature[]>([]);
+  const [passNetworkEdges, setPassNetworkEdges] = useState<GeoJsonFeature[]>([]);
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [overlayOpacity, setOverlayOpacity] = useState(0.75);
+  const positionRequestSeq = useRef(0);
 
   useEffect(() => {
     async function loadMatches() {
@@ -91,11 +115,6 @@ function App() {
           }
         }
         
-        if (events.length > 0) {
-          const validUuid = await findValidEventUuid(selectedMatch.match_id, events);
-          const eventUuid = validUuid || events[0].event_id;
-          await loadPlayerPositions(selectedMatch.match_id, eventUuid);
-        }
       } catch (err) {
         console.error('Failed to load match details:', err);
         setError('Failed to load match details');
@@ -106,91 +125,56 @@ function App() {
     loadMatchDetails();
   }, [selectedMatch]);
 
+  // 传球网络改为从 OGC API - Features 要素图层读取（pass_network_nodes / pass_network_edges）
   useEffect(() => {
-    if (matchEvents.length > 0 && currentMinute >= 0) {
-      const eventAtMinute = matchEvents.find(
-        event => event.minute === currentMinute || 
-                (event.minute <= currentMinute && currentMinute < event.minute + 1)
-      );
-      
-      if (eventAtMinute && selectedMatch) {
-        loadPlayerPositions(selectedMatch.match_id, eventAtMinute.event_id);
+    if (!showPassNetwork || !selectedMatch) return;
+    let cancelled = false;
+    const matchId = selectedMatch.match_id;
+
+    async function loadPassNetworkFeatures() {
+      try {
+        const [nodesResult, edgesResult] = await Promise.all([
+          fetchCollectionItems('pass_network_nodes', { match_id: matchId, limit: 1000 }),
+          fetchCollectionItems('pass_network_edges', { match_id: matchId, limit: 1000 }),
+        ]);
+        if (cancelled) return;
+        setPassNetworkNodes(nodesResult.features || []);
+        setPassNetworkEdges(edgesResult.features || []);
+      } catch (err) {
+        if (cancelled) return;
+        console.error('Failed to load pass network features:', err);
+        setPassNetworkNodes([]);
+        setPassNetworkEdges([]);
       }
     }
-  }, [currentMinute, matchEvents, selectedMatch]);
 
-  useEffect(() => {
-    if (showVoronoi && matchEvents.length > 0 && selectedMatch) {
-      const eventAtMinute = matchEvents.find(
-        event => event.minute === currentMinute || 
-                (event.minute <= currentMinute && currentMinute < event.minute + 1)
-      ) || matchEvents[0];
-      
-      if (eventAtMinute) {
-        (async () => {
-          try {
-            let effectiveEvent = eventAtMinute;
-            try {
-              const testResult = await fetchPlayerPositions(selectedMatch.match_id, eventAtMinute.event_id);
-              if (!testResult.data || testResult.data.length === 0) {
-                const validUuid = await findValidEventUuid(selectedMatch.match_id, matchEvents);
-                if (validUuid) {
-                  const validEvent = matchEvents.find(e => e.event_id === validUuid);
-                  if (validEvent) {
-                    effectiveEvent = validEvent;
-                  }
-                }
-              }
-            } catch (e) {
-              // ignore
-            }
-            await loadPlayerPositions(selectedMatch.match_id, effectiveEvent.event_id);
-          } catch (e) {
-            console.error('Failed to reload positions when showing voronoi:', e);
-          }
-        })();
-      }
-    } else if (!showVoronoi) {
-      setVoronoiCells([]);
-    }
-  }, [showVoronoi, matchEvents, selectedMatch, currentMinute]);
+    loadPassNetworkFeatures();
+    return () => {
+      cancelled = true;
+    };
+  }, [showPassNetwork, selectedMatch]);
 
-  async function findValidEventUuid(matchId: number, events: MatchEvent[]): Promise<string | null> {
-    const candidates = events.filter(e => e.event_type === 'Pass' || e.event_type === 'Shot').slice(0, 5);
-    if (candidates.length === 0) return events[0]?.event_id || null;
-    try {
-      for (const event of candidates) {
-        try {
-          const result = await fetchPlayerPositions(matchId, event.event_id);
-          if (result.data && result.data.length > 0) {
-            return event.event_id;
-          }
-        } catch {
-          continue;
-        }
-      }
-    } catch {
-      // fallback
-    }
-    return candidates[0]?.event_id || events[0]?.event_id || null;
-  }
-
-  async function loadPlayerPositions(matchId: number, eventUuid: string) {
+  const loadPlayerPositions = useCallback(async (matchId: number, eventUuid: string) => {
+    const seq = ++positionRequestSeq.current;
     try {
       const positionsResult = await fetchPlayerPositions(matchId, eventUuid);
       let positions: PlayerPosition[] = positionsResult.data || [];
+      let effectiveEventUuid = eventUuid;
       
       if (positions.length === 0 && matchEvents.length > 0) {
         const validUuid = await findValidEventUuid(matchId, matchEvents);
         if (validUuid && validUuid !== eventUuid) {
           const retryResult = await fetchPlayerPositions(matchId, validUuid);
           positions = retryResult.data || [];
+          effectiveEventUuid = validUuid;
           const validEvent = matchEvents.find(e => e.event_id === validUuid);
           if (validEvent && currentMinute !== validEvent.minute) {
             setCurrentMinute(validEvent.minute);
           }
         }
       }
+      
+      if (seq !== positionRequestSeq.current) return;
       
       const transformedPositions = positions.map(pos => ({
         playerId: pos.player_id,
@@ -206,10 +190,8 @@ function App() {
       
       if (showVoronoi && transformedPositions.length > 0) {
         try {
-          const effectiveEventUuid = positions.length > 0 ? eventUuid : 
-            (matchEvents[0]?.event_id || eventUuid);
-            
           const voronoiResult = await fetchVoronoi(matchId, effectiveEventUuid);
+          if (seq !== positionRequestSeq.current) return;
           const features = voronoiResult.data?.features || [];
           const voronoiCellsData = features.map((f: any) => ({
             playerId: f.properties.player_id,
@@ -220,15 +202,35 @@ function App() {
           }));
           setVoronoiCells(voronoiCellsData);
         } catch (err) {
+          if (seq !== positionRequestSeq.current) return;
           console.error('Failed to load Voronoi:', err);
           setVoronoiCells([]);
         }
+      } else if (showVoronoi) {
+        setVoronoiCells([]);
       }
     } catch (err) {
+      if (seq !== positionRequestSeq.current) return;
       console.error('Failed to load player positions:', err);
       setPlayerPositions([]);
     }
-  }
+  }, [currentMinute, matchEvents, showVoronoi]);
+
+  useEffect(() => {
+    if (!showVoronoi) {
+      setVoronoiCells([]);
+    }
+    if (!selectedMatch || matchEvents.length === 0 || currentMinute < 0) return;
+
+    const eventAtMinute = matchEvents.find(
+      event => event.minute === currentMinute ||
+              (event.minute <= currentMinute && currentMinute < event.minute + 1)
+    ) || (showVoronoi ? matchEvents[0] : undefined);
+
+    if (eventAtMinute) {
+      loadPlayerPositions(selectedMatch.match_id, eventAtMinute.event_id);
+    }
+  }, [currentMinute, matchEvents, selectedMatch, showVoronoi, loadPlayerPositions]);
 
   const handleSelectMatch = (match: Match) => {
     setSelectedMatch(match);
@@ -240,6 +242,8 @@ function App() {
     setMatchEvents([]);
     setPassNetwork(null);
     setShowPassNetwork(false);
+    setPassNetworkNodes([]);
+    setPassNetworkEdges([]);
   };
 
   return (
@@ -265,21 +269,36 @@ function App() {
       {selectedMatch && !loading && (
         <div className="pitch-layout">
           <div className="pitch-background">
-            {showPassNetwork && passNetwork ? (
-              <PassNetworkChart 
-                nodes={passNetwork.nodes}
-                links={passNetwork.links}
-                teamStats={passNetwork.teamStats}
-                showTeam={passNetworkTeam}
-              />
-            ) : (
-              <PitchMap 
-                players={playerPositions}
-                voronoiCells={voronoiCells}
-                showVoronoi={showVoronoi}
-              />
-            )}
+            <PitchMap 
+              players={playerPositions}
+              voronoiCells={voronoiCells}
+              showVoronoi={showVoronoi}
+              showPassNetwork={showPassNetwork}
+              passNetworkNodes={passNetworkNodes}
+              passNetworkEdges={passNetworkEdges}
+              passNetworkTeam={passNetworkTeam}
+            />
           </div>
+
+          {showPassNetwork && passNetwork && (
+            <div className="pass-stats-overlay glass-panel">
+              <div className="pass-stat-block home">
+                <span className="pass-stat-dot home-dot" />
+                <span className="pass-stat-team">{passNetworkTeam === 'both' || passNetworkTeam === 'home' ? '主队' : ''}</span>
+                <span className="pass-stat-num">{Number(passNetwork.teamStats?.home?.totalPasses) || 0}</span>
+                <span className="pass-stat-label">次传球</span>
+                <span className="pass-stat-pct">{(Number(passNetwork.teamStats?.home?.successRate) || 0).toFixed(0)}%</span>
+              </div>
+              <div className="pass-stat-divider" />
+              <div className="pass-stat-block away">
+                <span className="pass-stat-dot away-dot" />
+                <span className="pass-stat-team">{passNetworkTeam === 'both' || passNetworkTeam === 'away' ? '客队' : ''}</span>
+                <span className="pass-stat-num">{Number(passNetwork.teamStats?.away?.totalPasses) || 0}</span>
+                <span className="pass-stat-label">次传球</span>
+                <span className="pass-stat-pct">{(Number(passNetwork.teamStats?.away?.successRate) || 0).toFixed(0)}%</span>
+              </div>
+            </div>
+          )}
 
           {!showPassNetwork && (
             <div className="overlay-header animate-in" style={{ animationDelay: '0.1s' }}>
@@ -319,7 +338,14 @@ function App() {
                     <span className="metric-thumb-icon">⚫</span>
                     <div>
                       <div className="metric-thumb-label">{selectedMatch.home_team.name?.slice(0, 4) || '主队'}</div>
-                      <div className="metric-thumb-value">{spatialMetrics.homeTeam.controlRatio}% 控球</div>
+                      <div
+                        className="metric-thumb-value"
+                        title={`Voronoi 面积口径空间控制率（采样 ${spatialMetrics.controlSampleFrames ?? 0} 帧）；事件占比对照：${spatialMetrics.homeTeam.eventShare ?? '—'}%`}
+                      >
+                        {spatialMetrics.controlSource === 'unavailable'
+                          ? '— 空间控制'
+                          : `${spatialMetrics.homeTeam.controlRatio}% 空间控制`}
+                      </div>
                       <div className="metric-thumb-sub">xG {spatialMetrics.homeTeam.xg.toFixed(2)}</div>
                     </div>
                   </div>
@@ -328,7 +354,14 @@ function App() {
                     <span className="metric-thumb-icon">⚪</span>
                     <div>
                       <div className="metric-thumb-label">{selectedMatch.away_team.name?.slice(0, 4) || '客队'}</div>
-                      <div className="metric-thumb-value">{spatialMetrics.awayTeam.controlRatio}% 控球</div>
+                      <div
+                        className="metric-thumb-value"
+                        title={`Voronoi 面积口径空间控制率（采样 ${spatialMetrics.controlSampleFrames ?? 0} 帧）；事件占比对照：${spatialMetrics.awayTeam.eventShare ?? '—'}%`}
+                      >
+                        {spatialMetrics.controlSource === 'unavailable'
+                          ? '— 空间控制'
+                          : `${spatialMetrics.awayTeam.controlRatio}% 空间控制`}
+                      </div>
                       <div className="metric-thumb-sub">xG {spatialMetrics.awayTeam.xg.toFixed(2)}</div>
                     </div>
                   </div>
@@ -749,6 +782,73 @@ function App() {
         
         .pass-ctrl {
           padding: 12px 16px;
+        }
+        
+        .pass-stats-overlay {
+          position: absolute;
+          top: 16px;
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 10;
+          display: flex;
+          align-items: center;
+          padding: 8px 20px;
+        }
+        
+        .pass-stat-block {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 12px;
+        }
+        
+        .pass-stat-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+        }
+        
+        .pass-stat-dot.home-dot {
+          background: #e74c3c;
+        }
+        
+        .pass-stat-dot.away-dot {
+          background: #3498db;
+        }
+        
+        .pass-stat-team {
+          font-family: var(--font-heading);
+          font-size: 10px;
+          color: var(--text-muted);
+          letter-spacing: 1px;
+          text-transform: uppercase;
+          min-width: 28px;
+        }
+        
+        .pass-stat-num {
+          font-family: var(--font-heading);
+          font-size: 20px;
+          font-weight: 700;
+          color: var(--text-primary);
+        }
+        
+        .pass-stat-label {
+          font-size: 10px;
+          color: var(--text-secondary);
+        }
+        
+        .pass-stat-pct {
+          font-size: 12px;
+          font-weight: 600;
+          color: var(--primary-color);
+          opacity: 0.8;
+          margin-left: 4px;
+        }
+        
+        .pass-stat-divider {
+          width: 1px;
+          height: 28px;
+          background: var(--glass-border);
         }
         
         .pass-ctrl-header {
