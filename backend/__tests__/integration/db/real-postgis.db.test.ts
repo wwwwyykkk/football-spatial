@@ -529,3 +529,102 @@ describe('真实 PostGIS：迁移版本管理（schema_migrations）', () => {
     expect(afterBaseline.skipped).toBe(files.length);
   });
 });
+
+function binaryParser(res: any, callback: (err: Error | null, body?: Buffer) => void) {
+  const chunks: Buffer[] = [];
+  res.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+  res.on('end', () => callback(null, Buffer.concat(chunks)));
+}
+
+function getTileBuffer(path: string) {
+  return request(app).get(path).buffer(true).parse(binaryParser);
+}
+
+describe('真实 PostGIS：MVT 矢量瓦片（ST_AsMVT）', () => {
+  test('TileJSON 描述球场局部瓦片矩阵与属性字段', async () => {
+    const res = await request(app).get('/api/v1/collections/events/tiles');
+    expect(res.status).toBe(200);
+    expect(res.body.tilejson).toBe('3.0.0');
+    expect(res.body.scheme).toBe('xyz');
+    expect(res.body.bounds).toEqual([0, 0, 120, 80]);
+    expect(res.body.minzoom).toBe(0);
+    expect(res.body.maxzoom).toBe(6);
+    expect(res.body.tiles).toEqual(['/api/v1/collections/events/tiles/{z}/{x}/{y}.mvt']);
+    expect(res.body.vector_layers).toHaveLength(1);
+    expect(res.body.vector_layers[0].id).toBe('events');
+    expect(res.body.vector_layers[0].fields).toMatchObject({
+      event_id: 'String',
+      event_type: 'String',
+      minute: 'Number',
+    });
+  });
+
+  test('events z=0 瓦片按 match_id 过滤并返回 MVT 二进制', async () => {
+    const res = await getTileBuffer(`/api/v1/collections/events/tiles/0/0/0.mvt?match_id=${MATCH_WITH_360}`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('application/vnd.mapbox-vector-tile');
+    const body: Buffer = res.body;
+    expect(Buffer.isBuffer(body)).toBe(true);
+    expect(body.length).toBeGreaterThan(0);
+    expect(body.includes(Buffer.from('events'))).toBe(true);
+    expect(body.includes(Buffer.from('event_type'))).toBe(true);
+    expect(body.includes(Buffer.from('event_params'))).toBe(false);
+
+    const other = await getTileBuffer(`/api/v1/collections/events/tiles/0/0/0.mvt?match_id=${MATCH_WITHOUT_360}`);
+    expect(other.status).toBe(200);
+    expect(Buffer.isBuffer(other.body)).toBe(true);
+    expect(other.body.length).toBeGreaterThan(0);
+    expect(Buffer.compare(body, other.body)).not.toBe(0);
+
+    // z=1 (0,0) 覆盖球场左上 [0,40,60,80]；900002 的种子事件在 (30,30)，不在范围内 → 空瓦片
+    const emptyTile = await getTileBuffer(`/api/v1/collections/events/tiles/1/0/0.mvt?match_id=${MATCH_WITHOUT_360}`);
+    expect(emptyTile.status).toBe(200);
+    expect(emptyTile.body.length).toBe(0);
+  });
+
+  test('voronoi_cells 多边形瓦片支持 match_id + event_uuid 过滤', async () => {
+    const res = await getTileBuffer(
+      `/api/v1/collections/voronoi_cells/tiles/0/0/0.mvt?match_id=${MATCH_WITH_360}&event_uuid=${FRAME_A}`
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.length).toBeGreaterThan(0);
+    expect(res.body.includes(Buffer.from('voronoi_cells'))).toBe(true);
+    expect(res.body.includes(Buffer.from('area_sqm'))).toBe(true);
+  });
+
+  test('pass_network_edges 与 pitch 图层可出瓦片', async () => {
+    const edges = await getTileBuffer(
+      `/api/v1/collections/pass_network_edges/tiles/0/0/0.mvt?match_id=${MATCH_WITH_360}`
+    );
+    expect(edges.status).toBe(200);
+    expect(edges.body.length).toBeGreaterThan(0);
+    expect(edges.body.includes(Buffer.from('pass_network_edges'))).toBe(true);
+
+    const pitch = await getTileBuffer('/api/v1/collections/pitch/tiles/0/0/0.mvt');
+    expect(pitch.status).toBe(200);
+    expect(pitch.body.length).toBeGreaterThan(0);
+    expect(pitch.body.includes(Buffer.from('pitch'))).toBe(true);
+  });
+
+  test('非法图层 / 坐标 / 过滤条件返回 404 或 400', async () => {
+    const unknownJson = await request(app).get('/api/v1/collections/nope/tiles');
+    expect(unknownJson.status).toBe(404);
+    const unknownTile = await request(app).get('/api/v1/collections/nope/tiles/0/0/0.mvt');
+    expect(unknownTile.status).toBe(404);
+
+    const badZoom = await request(app).get('/api/v1/collections/events/tiles/7/0/0.mvt');
+    expect(badZoom.status).toBe(400);
+    const badYX = await request(app).get('/api/v1/collections/events/tiles/1/2/0.mvt');
+    expect(badYX.status).toBe(400);
+    const badNumber = await request(app).get('/api/v1/collections/events/tiles/a/0/0.mvt');
+    expect(badNumber.status).toBe(400);
+    const badMatch = await request(app)
+      .get('/api/v1/collections/events/tiles/0/0/0.mvt')
+      .query({ match_id: 'abc' });
+    expect(badMatch.status).toBe(400);
+    const unsupported = await request(app)
+      .get('/api/v1/collections/pitch/tiles/0/0/0.mvt')
+      .query({ match_id: 1 });
+    expect(unsupported.status).toBe(400);
+  });
+});

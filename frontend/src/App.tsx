@@ -45,6 +45,7 @@ function App() {
   const [spatialMetrics, setSpatialMetrics] = useState<SpatialMetricsType | null>(null);
   const [currentMinute, setCurrentMinute] = useState(0);
   const [showVoronoi, setShowVoronoi] = useState(false);
+  const [showEventTiles, setShowEventTiles] = useState(false);
   
   const [playerPositions, setPlayerPositions] = useState<any[]>([]);
   const [voronoiCells, setVoronoiCells] = useState<any[]>([]);
@@ -237,6 +238,7 @@ function App() {
     setCurrentMinute(0);
     setPlayerPositions([]);
     setVoronoiCells([]);
+    setShowEventTiles(false);
     setHomeTeamStyle(null);
     setAwayTeamStyle(null);
     setMatchEvents([]);
@@ -274,6 +276,8 @@ function App() {
               voronoiCells={voronoiCells}
               showVoronoi={showVoronoi}
               showPassNetwork={showPassNetwork}
+              showEventTiles={showEventTiles}
+              tileMatchId={selectedMatch.match_id}
               passNetworkNodes={passNetworkNodes}
               passNetworkEdges={passNetworkEdges}
               passNetworkTeam={passNetworkTeam}
@@ -323,6 +327,12 @@ function App() {
                       onClick={() => setShowPassNetwork(!showPassNetwork)}
                     >
                       {showPassNetwork ? '隐藏传网' : '传球网络'}
+                    </button>
+                    <button 
+                      className={`glass-btn ${showEventTiles ? 'active' : ''}`}
+                      onClick={() => setShowEventTiles(!showEventTiles)}
+                    >
+                      {showEventTiles ? '隐藏事件瓦片' : '事件瓦片'}
                     </button>
                   </div>
                 </div>

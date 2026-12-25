@@ -3,16 +3,18 @@ import Map from 'ol/Map';
 import { unByKey } from 'ol/Observable';
 import type { EventsKey } from 'ol/events';
 import GeoJSON from 'ol/format/GeoJSON';
+import MVT from 'ol/format/MVT';
 import View from 'ol/View';
-import { Vector as VectorLayer } from 'ol/layer';
-import { Vector as VectorSource } from 'ol/source';
+import { Vector as VectorLayer, VectorTile as VectorTileLayer } from 'ol/layer';
+import { Vector as VectorSource, VectorTile as VectorTileSource } from 'ol/source';
 import { Polygon, Point, LineString } from 'ol/geom';
 import { Style, Fill, Stroke, Circle as CircleStyle, Text } from 'ol/style';
+import { createXYZ } from 'ol/tilegrid';
 import Feature from 'ol/Feature';
 import proj4 from 'proj4';
 import { register } from 'ol/proj/proj4';
 import { get as getProjection } from 'ol/proj';
-import type { GeoJsonFeature } from '../../services/api';
+import { buildCollectionTileUrl, type GeoJsonFeature } from '../../services/api';
 
 proj4.defs(
   'FOOTBALL',
@@ -47,6 +49,8 @@ interface PitchMapProps {
   voronoiCells: VoronoiCellData[];
   showVoronoi: boolean;
   showPassNetwork?: boolean;
+  showEventTiles?: boolean;
+  tileMatchId?: number | null;
   passNetworkNodes?: GeoJsonFeature[];
   passNetworkEdges?: GeoJsonFeature[];
   passNetworkTeam?: 'home' | 'away' | 'both';
@@ -111,6 +115,8 @@ export function PitchMap({
   voronoiCells,
   showVoronoi,
   showPassNetwork = false,
+  showEventTiles = false,
+  tileMatchId = null,
   passNetworkNodes = [],
   passNetworkEdges = [],
   passNetworkTeam = 'both',
@@ -121,6 +127,7 @@ export function PitchMap({
   const playerLayerRef = useRef<any>(null);
   const passEdgeLayerRef = useRef<any>(null);
   const passNodeLayerRef = useRef<any>(null);
+  const eventTileLayerRef = useRef<any>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const voronoiPointerKeyRef = useRef<EventsKey | null>(null);
   const passPointerKeyRef = useRef<EventsKey | null>(null);
@@ -695,6 +702,72 @@ export function PitchMap({
       if (tooltipRef.current) tooltipRef.current.style.display = 'none';
     };
   }, [showPassNetwork, passNetworkNodes, passNetworkEdges, passNetworkTeam]);
+
+  // 事件矢量瓦片：通过 PostGIS ST_AsMVT 切片（/collections/events/tiles/{z}/{x}/{y}.mvt）加载当前比赛事件
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (eventTileLayerRef.current) {
+      map?.removeLayer(eventTileLayerRef.current);
+      eventTileLayerRef.current = null;
+    }
+    if (!map || !showEventTiles || !tileMatchId || showPassNetwork) return;
+
+    const tileGrid = createXYZ({ extent: PITCH_EXTENT, maxZoom: 3, tileSize: 512 });
+    const source = new VectorTileSource({
+      format: new MVT(),
+      projection: PITCH_PROJECTION,
+      tileGrid,
+      tileUrlFunction: (tileCoord) => {
+        if (!tileCoord || tileCoord.length < 3) return undefined;
+        const [z, x, y] = tileCoord;
+        if (x === undefined || y === undefined || x < 0 || y < 0) return undefined;
+        return buildCollectionTileUrl('events', { z, x, y }, { match_id: tileMatchId });
+      },
+    });
+
+    const layer = new VectorTileLayer({
+      source,
+      zIndex: 5,
+      style: (feature: any) => {
+        const eventType = feature.get('event_type');
+        if (eventType === 'Shot') {
+          return new Style({
+            image: new CircleStyle({
+              radius: 7,
+              fill: new Fill({ color: 'rgba(241, 196, 15, 0.95)' }),
+              stroke: new Stroke({ color: '#fff', width: 1.5 }),
+            }),
+          });
+        }
+        if (eventType === 'Pass') {
+          return new Style({
+            image: new CircleStyle({
+              radius: 2.5,
+              fill: new Fill({ color: 'rgba(255, 255, 255, 0.55)' }),
+              stroke: new Stroke({ color: 'rgba(46, 204, 113, 0.85)', width: 1 }),
+            }),
+          });
+        }
+        return new Style({
+          image: new CircleStyle({
+            radius: 4,
+            fill: new Fill({ color: 'rgba(174, 214, 241, 0.85)' }),
+            stroke: new Stroke({ color: 'rgba(0, 0, 0, 0.45)', width: 1 }),
+          }),
+        });
+      },
+    });
+
+    eventTileLayerRef.current = layer;
+    map.addLayer(layer);
+
+    return () => {
+      if (eventTileLayerRef.current) {
+        map.removeLayer(eventTileLayerRef.current);
+        eventTileLayerRef.current = null;
+      }
+    };
+  }, [showEventTiles, tileMatchId, showPassNetwork]);
 
   return (
     <div className="pitch-map-container">

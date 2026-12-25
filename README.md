@@ -11,11 +11,13 @@
 ## 核心特性
 
 - **GIS 要素服务**：`layer_catalog` 驱动的 `/api/v1/collections`、`/:id`、`/:id/items`，支持 `bbox`、`match_id`、`event_uuid`、`limit/offset` 过滤，返回 GeoJSON FeatureCollection。
+- **MVT 矢量瓦片**：基于 PostGIS `ST_AsMVT` / `ST_AsMVTGeom` 的自定义球场局部瓦片矩阵（`z 0–6`，extent `[0,0,120,80]`，XYZ y 轴向下），输出 TileJSON 与 `.mvt` 二进制，前端 OpenLayers `VectorTileLayer` 直接渲染事件瓦片。
 - **Voronoi 空间控制率**：PostGIS `ST_VoronoiPolygons`（`extend_to` 覆盖整个 120×80 球场）+ 最近球员映射 + 裁剪，单元落库 `voronoi_cells`；整场控制率按面积口径聚合，事件占比仅作对照。
 - **传球网络**：由事件聚合物化为 `pass_network_nodes` / `pass_network_edges` 要素表，前端通过要素服务直接加载。
 - **其它分析**：1m 网格热力图、xG 汇总、10 分钟时间轴、球队风格六维画像与球队对比。
 - **可复现数据链路**：Python ETL 支持批量事务、幂等重导、字段语义修正；迁移文件带 sha256 校验与 baseline 记录。
-- **工程化**：Docker Compose、迁移运行器、212 个后端单测、21 个真实 PostGIS 集成测试、94 个前端单测、27 个 Playwright E2E。
+- **可上线部署**：单 Docker 镜像同源托管前端 + API，启动自动迁移；带 Render Blueprint 配置，见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+- **工程化**：Docker Compose、迁移运行器、215 个后端单测、26 个真实 PostGIS 集成测试、97 个前端单测、29 个 Playwright E2E。
 
 ## 整体架构
 
@@ -27,8 +29,11 @@ flowchart LR
     D --> E[("物化要素表<br/>voronoi_cells / pass_network_nodes / pass_network_edges")]
     C --> F["OGC API - Features 风格要素服务<br/>/collections /items"]
     E --> F
+    C --> T["MVT 矢量瓦片<br/>ST_AsMVT /collections/:id/tiles"]
+    E --> T
     C --> H["指标接口<br/>/spatial-metrics · /heatmap · /style-dna"]
     F --> G["React + OpenLayers 前端"]
+    T --> G
     H --> G
 ```
 
@@ -46,8 +51,8 @@ workspace/
 │   ├── migrations/              # 001–010 SQL 迁移（仅追加，不修改历史）
 │   ├── scripts/migrate.js       # 迁移运行器（校验和 / baseline / status）
 │   ├── src/
-│   │   ├── controllers/         # match / spatial / team / gis 接口
-│   │   ├── services/            # 要素服务、传球网络、热力、球队风格
+│   │   ├── controllers/         # match / spatial / team / gis / tile 接口
+│   │   ├── services/            # 要素服务、MVT 瓦片、传球网络、热力、球队风格
 │   │   ├── repositories/        # Postgres + PostGIS SQL
 │   │   └── use-cases/           # 指标、Voronoi 用例
 │   └── __tests__/               # 单测 + 集成测试；integration/db 为真实 PostGIS
@@ -58,7 +63,8 @@ workspace/
 │   ├── scripts/etl_statsbomb.py         # StatsBomb → PostGIS 规范表
 │   └── scripts/generate_starter_map.py  # lineups → starter_map.json
 ├── scripts/                     # setup_database(.py/.ps1) 废弃兼容入口
-├── docs/                        # VORONOI_ANALYSIS.md、截图
+├── docs/                        # VORONOI_ANALYSIS.md、DEPLOYMENT.md、截图
+├── Dockerfile / .dockerignore   # 生产镜像：前端构建 + 后端 API + 自动迁移
 ├── docker-compose.yml
 └── render.yaml / backend/railway.json / frontend/vercel.json
 ```
@@ -131,22 +137,30 @@ cd workspace
 docker compose up -d --build
 ```
 
-> 生产部署：前端可部署到 Vercel 等静态托管（设置 `VITE_API_BASE_URL` 指向后端）；后端需要 **支持 PostGIS 的 PostgreSQL**（本地 Docker、云服务器、Supabase 等）。仓库里的 `render.yaml`、`backend/railway.json` 是早期试验配置，使用前请确认目标平台的 PostGIS 扩展可用性。
+### 4. 生产部署（可选）
+
+生产环境使用单 Docker 镜像（前端静态构建 + 后端 API + 启动自动迁移），线上只需要 1 个 Web 服务 + 1 个支持 PostGIS 的 PostgreSQL：
+
+- **Render Blueprint（推荐）**：仓库根目录 `render.yaml` 已声明 Docker Web 服务与 Render Postgres，导入仓库即可创建；种子数据用本地 ETL 写入远端库。
+- **任意 VPS / Docker 主机**：`docker build` + `docker run`，注入 `DATABASE_URL`。
+- **前后端分离**：前端可单独部署到 Vercel（设置 `VITE_API_BASE_URL` 指向后端）。
+
+完整的镜像结构、环境变量、远程种子数据步骤、SSL 与依赖锁定注意事项见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 
 ## 测试
 
 | 范围 | 命令（对应目录） | 当前结果 |
 |---|---|---|
-| 后端单元/集成（mock DB） | `cd backend && npm test` | 21 套件 / 212 用例通过 |
-| 真实 PostGIS 集成测试 | `cd backend && npm run test:db` | 21 用例通过（独立库 `football_gis_test`，自动重建/清理） |
+| 后端单元/集成（mock DB） | `cd backend && npm test` | 22 套件 / 215 用例通过 |
+| 真实 PostGIS 集成测试 | `cd backend && npm run test:db` | 26 用例通过（独立库 `football_gis_test`，自动重建/清理） |
 | 后端构建 | `cd backend && npm run build` | 通过 |
-| 前端单测 | `cd frontend && npm test` | 4 文件 / 94 用例通过 |
+| 前端单测 | `cd frontend && npm test` | 4 文件 / 97 用例通过 |
 | 前端 lint | `cd frontend && npm run lint` | 通过（ESLint 8 + `@typescript-eslint`） |
 | 前端构建 | `cd frontend && npm run build` | 通过（`tsc && vite build`） |
-| 端到端 | `cd frontend && npx playwright test` | 27 用例通过（需先启动前后端，使用本机 Chrome） |
+| 端到端 | `cd frontend && npx playwright test` | 29 用例通过（需先启动前后端，使用本机 Chrome） |
 
 - `npm run test:db` 依赖 Docker 中可用的 PostGIS 与 `backend/.env` 的 `DATABASE_URL`（`football` 账号需有 `CREATEDB`）；`globalSetup.js` 重建 `football_gis_test`、跑完全部迁移并写入测试种子，`globalTeardown.js` 删除测试库，不触碰开发库 `football_gis`。
-- 真实库用例覆盖：迁移执行记录与 checksum 漂移、SRID 0、要素服务过滤/分页、Voronoi 落库与缓存、整场控域率统一口径、传球网络物化幂等。
+- 真实库用例覆盖：迁移执行记录与 checksum 漂移、SRID 0、要素服务过滤/分页、Voronoi 落库与缓存、整场控域率统一口径、传球网络物化幂等，以及 `ST_AsMVT` 矢量瓦片（TileJSON、过滤、二进制解码、属性白名单、空瓦片与非法坐标）。
 
 ## API 一览
 
@@ -159,6 +173,18 @@ docker compose up -d --build
 | GET | `/api/v1/collections/:layerId/items` | 要素查询：`bbox=minx,miny,maxx,maxy`、`match_id`、`event_uuid`、`limit`（默认 100 / 最大 1000）、`offset` |
 
 已注册图层：`pitch`、`events`、`player_positions`、`voronoi_cells`、`pass_network_nodes`、`pass_network_edges`。
+
+### 矢量瓦片（MVT，基于 PostGIS `ST_AsMVT`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/collections/:layerId/tiles` | TileJSON 3.0.0：`bounds [0,0,120,80]`、`minzoom 0`、`maxzoom 6`、`scheme: xyz`、`vector_layers` 字段表 |
+| GET | `/api/v1/collections/:layerId/tiles/:z/:x/:y.mvt` | 返回 `application/vnd.mapbox-vector-tile`；支持与要素查询一致的 `match_id`、`event_uuid` 过滤（仅对图层支持字段生效） |
+
+- 瓦片矩阵为球场局部坐标系的自定义 XYZ：extent `[0,0,120,80]`，`z 0–6`，y 轴向下（`y=0` 在球场顶部 y=80），瓦片内坐标 extent `4096`、buffer `64`。
+- SQL 采用 `ST_AsMVTGeom` 裁剪 + `ST_AsMVT(tile_rows.*, '<layerId>', 4096, 'geom', ...)`，只输出白名单属性（不含 `events.event_params` 等大 JSON）。
+- 非法 `z/x/y` 或不支持的过滤字段返回 `400`，未知图层返回 `404`，瓦片范围内无要素返回 `200` 空二进制。
+- 前端主界面「事件瓦片」按钮通过 OpenLayers `VectorTileLayer` + `MVT` 格式加载 `events` 图层（按 `event_type` 着色）；`TileJSON` 请求封装在 `frontend/src/services/api.ts` 的 `fetchCollectionTileJson`。
 
 ### 业务接口
 
@@ -213,6 +239,8 @@ docker compose up -d --build
 | `GET /matches/:id/heatmap` | 约 12 ms |
 | `GET /collections/player_positions/items?limit=1000` | 约 116 ms |
 | 单帧 Voronoi | 20 个单元，面积合计 9600.00 m² |
+| `GET /collections/events/tiles/0/0/0.mvt?match_id=3869685` | 约 315 KB，26–70 ms（整场事件一块 z0 瓦片） |
+| `events` z1 单块瓦片 | 60–85 KB（4 块切分） |
 
 ## 已知限制与下一步
 
@@ -221,18 +249,18 @@ docker compose up -d --build
 - StatsBomb 360 冻结帧不含球员 ID：ETL 中 actor 与 keeper 精确映射，其余同队球员按出场阵容顺序映射（启发式）；**球队级控域可靠，球员级 Voronoi 归属为近似**。
 - 控域为静态欧氏 Voronoi，整场仅抽样 20 帧；10 分钟时间轴桶若无采样帧会回落到 0.5。
 - 接口中的要素服务是 OGC API - Features 风格子集：尚无 `/conformance`、`links`、`numberMatched`、`queryables`。
-- 尚无矢量瓦片（MVT）、异步任务、3D 视图；`/pitch-control` 返回 501。
-- 前端仍为单页 `App.tsx`，Voronoi 读取旧接口 `/matches/:id/voronoi`（传球网络已走要素集合）；无图层管理/URL 状态。
+- 矢量瓦片为自定义球场局部矩阵（非 OGC API - Tiles）；异步任务、3D 视图尚未实现；`/pitch-control` 返回 501。
+- 前端仍为单页 `App.tsx`，Voronoi 读取旧接口 `/matches/:id/voronoi`（传球网络与事件瓦片已走要素集合/瓦片服务）；无图层管理/URL 状态。
 - ETL 仅支持 StatsBomb；`TeamStyleService` 为固定阈值启发式，`confidence` 目前为常量 0.8。
 - `scripts/setup_database.py/.ps1` 仅为废弃兼容入口；schema 唯一来源是 `backend/migrations` + `migrate.js`。
+- 公网 demo 依赖外部平台账号（Render 等），仓库内已准备镜像与 `render.yaml`，部署步骤见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 
 **下一步（按投入产出排序）**
 
-1. 矢量瓦片：PostGIS `ST_AsMVT` + OpenLayers MVT 图层。
-2. OGC API 完整化 + GeoServer/QGIS 互操作验证。
-3. 控域升级：全帧/步长采样、运动学权重、`control_timeline` 要素表；球队形态与 xT 网格。
-4. 前端拆分（组件/样式/请求缓存）、图层管理器、deck.gl 时空回放。
-5. CI（lint / build / 单测 / 真实 PostGIS 测试）与线上 demo。
+1. OGC API 完整化 + GeoServer/QGIS 互操作验证。
+2. 控域升级：全帧/步长采样、运动学权重、`control_timeline` 要素表；球队形态与 xT 网格。
+3. 前端拆分（组件/样式/请求缓存）、图层管理器、deck.gl 时空回放。
+4. CI（lint / build / 单测 / 真实 PostGIS 测试）。
 
 ## 数据致谢
 

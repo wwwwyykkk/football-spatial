@@ -1,10 +1,13 @@
 import express from 'express';
 import cors from 'cors';
+import fs from 'fs';
+import path from 'path';
 import { env } from './config/env';
 import { getMatches, getMatchById, getMatchEvents, getMatchAnalysis, getPlayerPositions, getMatchTimeline } from './controllers/matchController';
 import { getVoronoi, getPitchControl, getHeatmap, getSpatialMetrics, getPassingNetwork } from './controllers/spatialController';
 import { getTeamStyleDNA, compareTeams } from './controllers/teamController';
 import { getCollections, getCollection, getCollectionItems } from './controllers/gisController';
+import { getTile, getTileJson } from './controllers/tileController';
 import { MOCK_DATA } from './mockData';
 
 const USE_MOCK = env.USE_MOCK;
@@ -23,6 +26,8 @@ app.get('/api/v1/health', (req, res) => {
 
 // GIS 要素服务（OGC API - Features 风格），始终走数据库图层目录
 app.get('/api/v1/collections', getCollections);
+app.get('/api/v1/collections/:layerId/tiles', getTileJson);
+app.get('/api/v1/collections/:layerId/tiles/:z/:x/:y.mvt', getTile);
 app.get('/api/v1/collections/:layerId/items', getCollectionItems);
 app.get('/api/v1/collections/:layerId', getCollection);
 
@@ -103,5 +108,17 @@ if (USE_MOCK) {
 app.get('/api/v1/matches/:id/events', getMatchEvents);
 app.get('/api/v1/matches/:id/analysis', getMatchAnalysis);
 app.get('/api/v1/matches/:id/heatmap', getHeatmap);
+
+// 生产部署：同源托管前端构建产物，未命中静态文件的前端路由回退到 index.html
+const frontendDist = path.resolve(__dirname, '../../frontend/dist');
+if (fs.existsSync(path.join(frontendDist, 'index.html'))) {
+  app.use(express.static(frontendDist));
+  app.get('*', (req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) return next();
+    // 带扩展名的静态资源未命中时交给 Express 返回 404，而不是回退成 HTML
+    if (path.extname(req.path)) return next();
+    res.sendFile(path.join(frontendDist, 'index.html'));
+  });
+}
 
 export { app };

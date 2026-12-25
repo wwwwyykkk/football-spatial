@@ -173,3 +173,32 @@ export async function fetchCollectionItems<P = Record<string, any>>(
   const response = await fetch(url);
   return response.json();
 }
+
+export interface CollectionTileParams {
+  match_id?: number;
+  event_uuid?: string;
+}
+
+export interface TileCoordInput {
+  z: number;
+  x: number;
+  y: number;
+}
+
+// 矢量瓦片（PostGIS ST_AsMVT）：/collections/:layerId/tiles/:z/:x/:y.mvt
+export function buildCollectionTileUrl(
+  layerId: string,
+  coords: TileCoordInput,
+  params: CollectionTileParams = {}
+): string {
+  const search = new URLSearchParams();
+  if (params.match_id !== undefined) search.set('match_id', String(params.match_id));
+  if (params.event_uuid !== undefined) search.set('event_uuid', params.event_uuid);
+  const query = search.toString();
+  return `${BASE_URL}/collections/${layerId}/tiles/${coords.z}/${coords.x}/${coords.y}.mvt${query ? `?${query}` : ''}`;
+}
+
+export async function fetchCollectionTileJson(layerId: string): Promise<Record<string, any>> {
+  const response = await fetch(`${BASE_URL}/collections/${layerId}/tiles`);
+  return response.json();
+}

@@ -1,4 +1,9 @@
+import fs from 'fs';
 import { test, expect, type Page } from '@playwright/test';
+
+test.beforeAll(() => {
+  fs.mkdirSync('e2e-screenshots', { recursive: true });
+});
 
 const BASE_URL = 'http://localhost:5173';
 const API_URL = 'http://localhost:3000/api/v1';
@@ -73,6 +78,18 @@ test.describe('API层 - 后端数据接口', () => {
     expect(body.data.type).toBe('FeatureCollection');
     expect(body.data.features.length).toBeGreaterThan(0);
     console.log(`  ✅ matchId=${matchId} Voronoi: ${body.data.features.length} 个多边形`);
+  });
+
+  test('TC-API-06: 矢量瓦片返回 MVT 二进制', async ({ request }) => {
+    const matchesResp = await request.get(`${API_URL}/matches`);
+    const matchId = (await matchesResp.json()).data[0].match_id;
+    const resp = await request.get(`${API_URL}/collections/events/tiles/0/0/0.mvt?match_id=${matchId}`);
+    expect(resp.status()).toBe(200);
+    expect(resp.headers()['content-type']).toContain('application/vnd.mapbox-vector-tile');
+    const body = await resp.body();
+    expect(body.length).toBeGreaterThan(0);
+    expect(body.includes(Buffer.from('events'))).toBe(true);
+    console.log(`  ✅ 矢量瓦片: matchId=${matchId}, ${body.length} bytes`);
   });
 });
 
@@ -292,6 +309,27 @@ test.describe('边界测试', () => {
     const selectedCard = page.locator('.match-card.selected');
     expect(await selectedCard.count()).toBe(1);
     console.log('  ✅ 快速切换无异常');
+  });
+});
+
+test.describe('事件矢量瓦片（ST_AsMVT）', () => {
+  test('TC-TILE-01: 点击事件瓦片加载 MVT 并渲染', async ({ page }) => {
+    await waitForApp(page);
+    const tileBtn = page.locator('button').filter({ hasText: /事件瓦片/ }).first();
+    await expect(tileBtn).toBeVisible({ timeout: 10000 });
+
+    const tilePromise = page.waitForResponse(
+      (resp) => resp.url().includes('/api/v1/collections/events/tiles/') && resp.url().includes('.mvt') && resp.status() === 200,
+      { timeout: 20000 }
+    );
+    await tileBtn.click();
+    const response = await tilePromise;
+    const body = await response.body();
+    expect(body.length).toBeGreaterThan(0);
+    await expect(tileBtn).toContainText(/隐藏事件瓦片/);
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: 'e2e-screenshots/event-tiles.png' });
+    console.log(`  ✅ 事件瓦片已加载: ${body.length} bytes`);
   });
 });
 

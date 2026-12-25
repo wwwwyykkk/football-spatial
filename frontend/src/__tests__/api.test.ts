@@ -4,6 +4,7 @@ import {
   fetchVoronoi, fetchSpatialMetrics, fetchPassingNetwork,
   fetchPlayerPositions, fetchMatchTimeline,
   checkHealth, fetchCollectionItems,
+  buildCollectionTileUrl, fetchCollectionTileJson,
 } from '../services/api';
 
 describe('API Service — fetch 接口单元测试', () => {
@@ -241,6 +242,33 @@ describe('API Service — fetch 接口单元测试', () => {
     test('fetch 失败应抛出异常', async () => {
       globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network error'));
       await expect(fetchCollectionItems('pass_network_nodes', { match_id: 1 })).rejects.toThrow('Network error');
+    });
+  });
+
+  describe('buildCollectionTileUrl / fetchCollectionTileJson — MVT 矢量瓦片', () => {
+    test('无过滤参数时生成 z/x/y.mvt 路径', () => {
+      expect(buildCollectionTileUrl('events', { z: 2, x: 1, y: 3 })).toBe(
+        '/api/v1/collections/events/tiles/2/1/3.mvt'
+      );
+    });
+
+    test('附加 match_id 与 event_uuid 查询参数', () => {
+      const url = buildCollectionTileUrl('voronoi_cells', { z: 0, x: 0, y: 0 }, {
+        match_id: 3869685,
+        event_uuid: 'evt-001',
+      });
+      expect(url).toBe('/api/v1/collections/voronoi_cells/tiles/0/0/0.mvt?match_id=3869685&event_uuid=evt-001');
+    });
+
+    test('fetchCollectionTileJson 请求图层 TileJSON', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        json: vi.fn().mockResolvedValue({ tilejson: '3.0.0', bounds: [0, 0, 120, 80] }),
+      });
+
+      const result = await fetchCollectionTileJson('events');
+      expect(result.tilejson).toBe('3.0.0');
+      const calls = (globalThis.fetch as any).mock.calls[0];
+      expect(calls[0]).toBe('/api/v1/collections/events/tiles');
     });
   });
 });
