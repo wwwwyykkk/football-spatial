@@ -3,9 +3,31 @@ import { GisFeatureService, GisQueryError } from '../services/GisFeatureService'
 
 const gisService = new GisFeatureService();
 
+const GEOJSON_TYPE = 'application/geo+json';
+const QUERYABLES_TYPE = 'application/schema+json';
+
 function singleValue(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
   return undefined;
+}
+
+/** OGC API 错误响应（RFC 7807 Problem Details，并保留旧版 error 字段以兼容既有客户端） */
+function sendProblem(res: Response, status: number, title: string, detail: string) {
+  res.status(status).type('application/problem+json').json({
+    type: 'about:blank',
+    title,
+    status,
+    detail,
+    error: detail,
+  });
+}
+
+export function getLandingPage(_req: Request, res: Response) {
+  res.json(gisService.getLandingPage());
+}
+
+export function getConformance(_req: Request, res: Response) {
+  res.json(gisService.getConformance());
 }
 
 export async function getCollections(_req: Request, res: Response) {
@@ -16,7 +38,7 @@ export async function getCollections(_req: Request, res: Response) {
       links: [{ href: '/api/v1/collections', rel: 'self', type: 'application/json' }],
     });
   } catch (error) {
-    res.status(500).json({ error: (error as Error).message });
+    sendProblem(res, 500, 'Internal Server Error', (error as Error).message);
   }
 }
 
@@ -24,11 +46,11 @@ export async function getCollection(req: Request, res: Response) {
   try {
     const collection = await gisService.getCollection(req.params.layerId);
     if (!collection) {
-      return res.status(404).json({ error: 'Layer not found' });
+      return sendProblem(res, 404, 'Not Found', 'Layer not found');
     }
     res.json(collection);
   } catch (error) {
-    res.status(500).json({ error: (error as Error).message });
+    sendProblem(res, 500, 'Internal Server Error', (error as Error).message);
   }
 }
 
@@ -42,13 +64,42 @@ export async function getCollectionItems(req: Request, res: Response) {
       offset: singleValue(req.query.offset),
     });
     if (!result) {
-      return res.status(404).json({ error: 'Layer not found' });
+      return sendProblem(res, 404, 'Not Found', 'Layer not found');
     }
-    res.json(result);
+    res.type(GEOJSON_TYPE).json(result);
   } catch (error) {
     if (error instanceof GisQueryError) {
-      return res.status(400).json({ error: error.message });
+      return sendProblem(res, 400, 'Bad Request', error.message);
     }
-    res.status(500).json({ error: (error as Error).message });
+    sendProblem(res, 500, 'Internal Server Error', (error as Error).message);
+  }
+}
+
+export async function getCollectionItem(req: Request, res: Response) {
+  try {
+    const feature = await gisService.getItem(req.params.layerId, req.params.featureId);
+    if (!feature) {
+      return sendProblem(
+        res,
+        404,
+        'Not Found',
+        `Feature ${req.params.featureId} not found in layer ${req.params.layerId}`
+      );
+    }
+    res.type(GEOJSON_TYPE).json(feature);
+  } catch (error) {
+    sendProblem(res, 500, 'Internal Server Error', (error as Error).message);
+  }
+}
+
+export async function getQueryables(req: Request, res: Response) {
+  try {
+    const queryables = await gisService.getQueryables(req.params.layerId);
+    if (!queryables) {
+      return sendProblem(res, 404, 'Not Found', 'Layer not found');
+    }
+    res.type(QUERYABLES_TYPE).json(queryables);
+  } catch (error) {
+    sendProblem(res, 500, 'Internal Server Error', (error as Error).message);
   }
 }

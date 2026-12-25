@@ -20,12 +20,22 @@ export interface LayerStats {
   extent: [number, number, number, number] | null;
 }
 
-export interface FeatureFilters {
+export interface FeatureConditions {
   bbox?: [number, number, number, number];
   matchId?: number;
   eventUuid?: string;
+}
+
+export interface FeatureFilters extends FeatureConditions {
   limit: number;
   offset: number;
+}
+
+export interface LayerColumn {
+  name: string;
+  dataType: string;
+  udtName: string;
+  nullable: boolean;
 }
 
 const SAFE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
@@ -96,6 +106,56 @@ export class GisRepository {
     };
   }
 
+  async countFeatures(layer: LayerCatalogRecord, conditions: FeatureConditions): Promise<number> {
+    const table = assertSafeIdentifier(layer.sourceTable);
+    const { sql: whereSql, params } = this.buildWhere(layer, conditions);
+    const result = await pool.query(
+      `SELECT COUNT(*)::int AS total FROM "${table}" t WHERE ${whereSql}`,
+      params
+    );
+    return Number(result.rows[0]?.total) || 0;
+  }
+
+  async findFeatureById(
+    layer: LayerCatalogRecord,
+    featureId: string
+  ): Promise<Record<string, unknown> | null> {
+    const table = assertSafeIdentifier(layer.sourceTable);
+    const geom = assertSafeIdentifier(layer.geometryColumn);
+    const idField = assertSafeIdentifier(layer.idField);
+
+    const sql = `
+      SELECT jsonb_build_object(
+        'type', 'Feature',
+        'id', t."${idField}",
+        'geometry', ST_AsGeoJSON(t."${geom}")::jsonb,
+        'properties', to_jsonb(t) - '${geom}'
+      ) AS feature
+      FROM "${table}" t
+      WHERE t."${geom}" IS NOT NULL AND t."${idField}"::text = $1
+      LIMIT 1
+    `;
+
+    const result = await pool.query(sql, [featureId]);
+    return result.rows[0]?.feature ?? null;
+  }
+
+  async listColumns(layer: LayerCatalogRecord): Promise<LayerColumn[]> {
+    const result = await pool.query(
+      `SELECT column_name, data_type, udt_name, is_nullable
+       FROM information_schema.columns
+       WHERE table_name = $1 AND table_schema = ANY (current_schemas(false))
+       ORDER BY ordinal_position`,
+      [layer.sourceTable]
+    );
+    return result.rows.map((row: any) => ({
+      name: row.column_name,
+      dataType: row.data_type,
+      udtName: row.udt_name,
+      nullable: row.is_nullable === 'YES',
+    }));
+  }
+
   async findFeatures(
     layer: LayerCatalogRecord,
     filters: FeatureFilters
@@ -104,29 +164,7 @@ export class GisRepository {
     const geom = assertSafeIdentifier(layer.geometryColumn);
     const idField = assertSafeIdentifier(layer.idField);
 
-    const params: unknown[] = [];
-    const conditions: string[] = [`t."${geom}" IS NOT NULL`];
-
-    if (filters.matchId !== undefined) {
-      const matchField = assertSafeIdentifier(layer.matchField || '');
-      params.push(filters.matchId);
-      conditions.push(`t."${matchField}" = $${params.length}`);
-    }
-
-    if (filters.eventUuid !== undefined) {
-      const frameField = assertSafeIdentifier(layer.frameField || '');
-      params.push(filters.eventUuid);
-      conditions.push(`t."${frameField}" = $${params.length}`);
-    }
-
-    if (filters.bbox) {
-      const [minX, minY, maxX, maxY] = filters.bbox;
-      params.push(minX, minY, maxX, maxY);
-      const start = params.length - 3;
-      conditions.push(
-        `ST_Intersects(t."${geom}", ST_MakeEnvelope($${start}, $${start + 1}, $${start + 2}, $${start + 3}, 0))`
-      );
-    }
+    const { sql: whereSql, params } = this.buildWhere(layer, filters);
 
     params.push(filters.limit);
     const limitParam = params.length;
@@ -141,12 +179,45 @@ export class GisRepository {
         'properties', to_jsonb(t) - '${geom}'
       ) AS feature
       FROM "${table}" t
-      WHERE ${conditions.join(' AND ')}
+      WHERE ${whereSql}
       ORDER BY t."${idField}"
       LIMIT $${limitParam} OFFSET $${offsetParam}
     `;
 
     const result = await pool.query(sql, params);
     return result.rows.map((row: any) => row.feature);
+  }
+
+  /** 构造要素查询与计数共用的 WHERE 子句，参数顺序：过滤条件 →（调用方追加 limit/offset） */
+  private buildWhere(
+    layer: LayerCatalogRecord,
+    conditionsInput: FeatureConditions
+  ): { sql: string; params: unknown[] } {
+    const geom = assertSafeIdentifier(layer.geometryColumn);
+    const params: unknown[] = [];
+    const conditions: string[] = [`t."${geom}" IS NOT NULL`];
+
+    if (conditionsInput.matchId !== undefined) {
+      const matchField = assertSafeIdentifier(layer.matchField || '');
+      params.push(conditionsInput.matchId);
+      conditions.push(`t."${matchField}" = $${params.length}`);
+    }
+
+    if (conditionsInput.eventUuid !== undefined) {
+      const frameField = assertSafeIdentifier(layer.frameField || '');
+      params.push(conditionsInput.eventUuid);
+      conditions.push(`t."${frameField}" = $${params.length}`);
+    }
+
+    if (conditionsInput.bbox) {
+      const [minX, minY, maxX, maxY] = conditionsInput.bbox;
+      params.push(minX, minY, maxX, maxY);
+      const start = params.length - 3;
+      conditions.push(
+        `ST_Intersects(t."${geom}", ST_MakeEnvelope($${start}, $${start + 1}, $${start + 2}, $${start + 3}, 0))`
+      );
+    }
+
+    return { sql: conditions.join(' AND '), params };
   }
 }

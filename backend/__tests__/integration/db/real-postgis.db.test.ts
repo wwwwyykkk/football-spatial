@@ -161,6 +161,110 @@ describe('真实 PostGIS：OGC 要素服务', () => {
   });
 });
 
+describe('真实 PostGIS：OGC API - Features 完整化', () => {
+  test('落地页 / conformance / 图层 links 符合 OGC API 约定', async () => {
+    const landing = await request(app).get('/api/v1');
+    expect(landing.status).toBe(200);
+    expect(landing.body.title).toContain('OGC API');
+    expect(landing.body.links.map((link: any) => link.rel)).toEqual(
+      expect.arrayContaining(['self', 'conformance', 'data'])
+    );
+
+    const conformance = await request(app).get('/api/v1/conformance');
+    expect(conformance.status).toBe(200);
+    expect(conformance.body.conformsTo).toEqual(
+      expect.arrayContaining([
+        'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/core',
+        'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/geojson',
+        'http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/queryables',
+      ])
+    );
+
+    const collection = await request(app).get('/api/v1/collections/events');
+    expect(collection.status).toBe(200);
+    const links = collection.body.links;
+    expect(links.map((link: any) => link.rel)).toEqual(['self', 'items', 'queryables']);
+    expect(links.find((link: any) => link.rel === 'items').href).toBe('/api/v1/collections/events/items');
+    expect(links.find((link: any) => link.rel === 'queryables').type).toBe('application/schema+json');
+  });
+
+  test('items 返回 numberMatched、timeStamp、geo+json 与 next/prev 分页链接', async () => {
+    const page1 = await request(app)
+      .get('/api/v1/collections/events/items')
+      .query({ match_id: MATCH_WITH_360, limit: 2 });
+
+    expect(page1.status).toBe(200);
+    expect(page1.headers['content-type']).toContain('application/geo+json');
+    expect(page1.body.type).toBe('FeatureCollection');
+    expect(page1.body.numberMatched).toBe(6);
+    expect(page1.body.numberReturned).toBe(2);
+    expect(page1.body.features).toHaveLength(2);
+    expect(typeof page1.body.timeStamp).toBe('string');
+    expect(page1.body.links.map((link: any) => link.rel)).toEqual(['self', 'collection', 'next']);
+    const next = page1.body.links.find((link: any) => link.rel === 'next');
+    expect(next.href).toContain('offset=2');
+
+    const page3 = await request(app)
+      .get('/api/v1/collections/events/items')
+      .query({ match_id: MATCH_WITH_360, limit: 2, offset: 4 });
+
+    expect(page3.status).toBe(200);
+    expect(page3.body.numberMatched).toBe(6);
+    expect(page3.body.numberReturned).toBe(2);
+    expect(page3.body.links.map((link: any) => link.rel)).toEqual(['self', 'collection', 'prev']);
+    expect(page3.body.links.find((link: any) => link.rel === 'prev').href).toContain('offset=2');
+
+    const lastPage = await request(app)
+      .get('/api/v1/collections/events/items')
+      .query({ match_id: MATCH_WITH_360, limit: 2, offset: 5 });
+
+    expect(lastPage.status).toBe(200);
+    expect(lastPage.body.numberMatched).toBe(6);
+    expect(lastPage.body.numberReturned).toBe(1);
+    expect(lastPage.body.links.map((link: any) => link.rel)).toEqual(['self', 'collection', 'prev']);
+  });
+
+  test('items/:featureId 返回真实要素，缺失时返回 problem+json 404', async () => {
+    const res = await request(app).get('/api/v1/collections/events/items/db-evt-a');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('application/geo+json');
+    expect(res.body.type).toBe('Feature');
+    expect(res.body.id).toBe('db-evt-a');
+    expect(res.body.geometry).toEqual({ type: 'Point', coordinates: [40, 40] });
+    expect(res.body.properties.event_type).toBe('Pass');
+    expect(res.body.properties.minute).toBe(5);
+    expect(res.body.properties.start_geom).toBeUndefined();
+
+    const missing = await request(app).get('/api/v1/collections/events/items/no-such-event');
+    expect(missing.status).toBe(404);
+    expect(missing.headers['content-type']).toContain('application/problem+json');
+    expect(missing.body.title).toBe('Not Found');
+    expect(missing.body.detail).toContain('no-such-event');
+  });
+
+  test('queryables 从 information_schema 生成 JSON Schema 并排除几何列', async () => {
+    const res = await request(app).get('/api/v1/collections/events/queryables');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('application/schema+json');
+    expect(res.body.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(res.body.$id).toBe('/api/v1/collections/events/queryables');
+    expect(res.body.title).toBe('比赛事件');
+    expect(res.body.type).toBe('object');
+    expect(res.body.additionalProperties).toBe(false);
+    expect(res.body.properties.event_id.type).toBe('string');
+    expect(res.body.properties.match_id.type).toBe('integer');
+    expect(res.body.properties.minute.type).toBe('integer');
+    expect(res.body.properties.has_360_frame.type).toBe('boolean');
+    expect(res.body.properties.event_params.type).toBe('object');
+    expect(res.body.properties.start_geom).toBeUndefined();
+    expect(res.body.properties.visible_area).toBeUndefined();
+
+    const unknown = await request(app).get('/api/v1/collections/not_a_layer/queryables');
+    expect(unknown.status).toBe(404);
+    expect(unknown.headers['content-type']).toContain('application/problem+json');
+  });
+});
+
 describe('真实 PostGIS：Voronoi 计算与落库', () => {
   test('calculateVoronoi 在真实 PostGIS 计算并写入 voronoi_cells（面积裁剪到全场 9600）', async () => {
     const cells = await repo.calculateVoronoi(MATCH_WITH_360, FRAME_A);

@@ -1,6 +1,6 @@
 /**
- * 集成测试 — GIS 要素服务（OGC API - Features 风格）
- * 覆盖: /api/v1/collections, /collections/:layerId, /collections/:layerId/items
+ * 集成测试 — GIS 要素服务（OGC API - Features）
+ * 覆盖: landing、conformance、/collections、/collections/:id、/items、/items/:featureId、/queryables
  */
 import { mockQuery, resetAllMocks } from '../../../__mocks__/pg';
 import { app } from '../../../src/app';
@@ -36,7 +36,16 @@ const eventLayer = {
   is_derived: false,
 };
 
-function setupMock(layers: any[], options: { features?: any[]; stats?: Record<string, any> } = {}) {
+function setupMock(
+  layers: any[],
+  options: {
+    features?: any[];
+    stats?: Record<string, any>;
+    total?: number;
+    columns?: any[];
+    singleFeature?: any;
+  } = {}
+) {
   mockQuery.mockImplementation((sql: string, params?: unknown[]) => {
     if (sql.includes('FROM layer_catalog')) {
       if (sql.includes('WHERE layer_id = $1')) {
@@ -50,6 +59,18 @@ function setupMock(layers: any[], options: { features?: any[]; stats?: Record<st
       const table = sql.includes('"pitch"') ? 'pitch' : sql.includes('"events"') ? 'events' : 'other';
       const stats = options.stats?.[table] ?? { feature_count: 0, extent_text: null };
       return Promise.resolve({ rows: [stats] });
+    }
+    if (sql.includes('information_schema.columns')) {
+      return Promise.resolve({ rows: options.columns || [] });
+    }
+    if (sql.includes('COUNT(*)::int AS total')) {
+      const total = options.total ?? (options.features ? options.features.length : 0);
+      return Promise.resolve({ rows: [{ total }] });
+    }
+    if (sql.includes('::text = $1')) {
+      return Promise.resolve({
+        rows: options.singleFeature ? [{ feature: options.singleFeature }] : [],
+      });
     }
     if (sql.includes('jsonb_build_object')) {
       return Promise.resolve({ rows: (options.features || []).map((feature) => ({ feature })) });
@@ -81,6 +102,34 @@ describe('GIS Collections API 集成测试', () => {
     expect(pitch.featureCount).toBe(1);
     expect(pitch.extent.spatial).toEqual([0, 0, 120, 80]);
     expect(pitch.storage.table).toBe('pitch');
+    expect(pitch.links.map((link: any) => link.rel)).toEqual(['self', 'items', 'queryables']);
+    expect(pitch.links.find((link: any) => link.rel === 'items').href).toBe(
+      '/api/v1/collections/pitch/items'
+    );
+  });
+
+  test('GET /api/v1 — OGC 落地页包含 self / conformance / data 链接', async () => {
+    const res = await request(app).get('/api/v1');
+
+    expect(res.status).toBe(200);
+    expect(res.body.title).toContain('OGC API');
+    expect(res.body.description).toContain('要素服务');
+    const rels = res.body.links.map((link: any) => link.rel);
+    expect(rels).toEqual(expect.arrayContaining(['self', 'conformance', 'data']));
+    expect(res.body.links.find((link: any) => link.rel === 'data').href).toBe('/api/v1/collections');
+  });
+
+  test('GET /api/v1/conformance — 声明 core / geojson / queryables', async () => {
+    const res = await request(app).get('/api/v1/conformance');
+
+    expect(res.status).toBe(200);
+    expect(res.body.conformsTo).toEqual(
+      expect.arrayContaining([
+        'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/core',
+        'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/geojson',
+        'http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/queryables',
+      ])
+    );
   });
 
   test('GET /api/v1/collections/pitch — 返回单图层元数据', async () => {
@@ -151,7 +200,103 @@ describe('GIS Collections API 集成测试', () => {
       .query({ limit: '9999' });
 
     expect(res.status).toBe(400);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(res.body.title).toBe('Bad Request');
+    expect(res.body.detail).toContain('limit');
     expect(res.body.error).toContain('limit');
+  });
+
+  test('GET /api/v1/collections/events/items — numberMatched / timeStamp / 分页 links / geo+json', async () => {
+    const features = [
+      { type: 'Feature', id: 'e1', geometry: { type: 'Point', coordinates: [10, 20] }, properties: {} },
+      { type: 'Feature', id: 'e2', geometry: { type: 'Point', coordinates: [30, 40] }, properties: {} },
+    ];
+    setupMock([eventLayer], { features, total: 4 });
+
+    const page1 = await request(app)
+      .get('/api/v1/collections/events/items')
+      .query({ match_id: 3869685, limit: 2 });
+
+    expect(page1.status).toBe(200);
+    expect(page1.headers['content-type']).toContain('application/geo+json');
+    expect(page1.body.numberMatched).toBe(4);
+    expect(page1.body.numberReturned).toBe(2);
+    expect(typeof page1.body.timeStamp).toBe('string');
+    expect(page1.body.links.map((link: any) => link.rel)).toEqual(['self', 'collection', 'next']);
+    const next = page1.body.links.find((link: any) => link.rel === 'next');
+    expect(next.href).toContain('/api/v1/collections/events/items?');
+    expect(next.href).toContain('match_id=3869685');
+    expect(next.href).toContain('limit=2');
+    expect(next.href).toContain('offset=2');
+
+    const page2 = await request(app)
+      .get('/api/v1/collections/events/items')
+      .query({ match_id: 3869685, limit: 2, offset: 2 });
+
+    expect(page2.status).toBe(200);
+    expect(page2.body.links.map((link: any) => link.rel)).toEqual(['self', 'collection', 'prev']);
+    const prev = page2.body.links.find((link: any) => link.rel === 'prev');
+    expect(prev.href).toContain('offset=0');
+  });
+
+  test('GET /api/v1/collections/events/items/:featureId — 单个要素与 404 Problem Details', async () => {
+    const feature = {
+      type: 'Feature',
+      id: 'event-1',
+      geometry: { type: 'Point', coordinates: [10, 20] },
+      properties: { event_type: 'Pass' },
+    };
+    setupMock([eventLayer], { singleFeature: feature });
+
+    const res = await request(app).get('/api/v1/collections/events/items/event-1');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('application/geo+json');
+    expect(res.body).toEqual(feature);
+
+    setupMock([eventLayer]);
+    const missing = await request(app).get('/api/v1/collections/events/items/no-such-id');
+
+    expect(missing.status).toBe(404);
+    expect(missing.headers['content-type']).toContain('application/problem+json');
+    expect(missing.body.title).toBe('Not Found');
+    expect(missing.body.detail).toContain('no-such-id');
+    expect(missing.body.error).toContain('no-such-id');
+  });
+
+  test('GET /api/v1/collections/events/queryables — JSON Schema 2020-12 且排除几何列', async () => {
+    setupMock([eventLayer], {
+      columns: [
+        { column_name: 'event_id', data_type: 'text', udt_name: 'text', is_nullable: 'NO' },
+        { column_name: 'match_id', data_type: 'integer', udt_name: 'int4', is_nullable: 'NO' },
+        { column_name: 'minute', data_type: 'integer', udt_name: 'int4', is_nullable: 'NO' },
+        { column_name: 'xg', data_type: 'double precision', udt_name: 'float8', is_nullable: 'YES' },
+        { column_name: 'has_360_frame', data_type: 'boolean', udt_name: 'bool', is_nullable: 'YES' },
+        { column_name: 'event_params', data_type: 'jsonb', udt_name: 'jsonb', is_nullable: 'YES' },
+        { column_name: 'start_geom', data_type: 'USER-DEFINED', udt_name: 'geometry', is_nullable: 'YES' },
+      ],
+    });
+
+    const res = await request(app).get('/api/v1/collections/events/queryables');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('application/schema+json');
+    expect(res.body.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(res.body.$id).toBe('/api/v1/collections/events/queryables');
+    expect(res.body.type).toBe('object');
+    expect(res.body.additionalProperties).toBe(false);
+    expect(res.body.properties.event_id).toEqual({ title: 'event_id', type: 'string' });
+    expect(res.body.properties.match_id.type).toBe('integer');
+    expect(res.body.properties.xg.type).toBe('number');
+    expect(res.body.properties.has_360_frame.type).toBe('boolean');
+    expect(res.body.properties.event_params.type).toBe('object');
+    expect(res.body.properties.start_geom).toBeUndefined();
+
+    setupMock([]);
+    const missing = await request(app).get('/api/v1/collections/nope/queryables');
+
+    expect(missing.status).toBe(404);
+    expect(missing.headers['content-type']).toContain('application/problem+json');
   });
 
   test('GET /api/v1/collections/pitch/items?match_id=1 — 不支持的过滤条件返回 400', async () => {

@@ -6,7 +6,15 @@ import { env } from './config/env';
 import { getMatches, getMatchById, getMatchEvents, getMatchAnalysis, getPlayerPositions, getMatchTimeline } from './controllers/matchController';
 import { getVoronoi, getPitchControl, getHeatmap, getSpatialMetrics, getPassingNetwork } from './controllers/spatialController';
 import { getTeamStyleDNA, compareTeams } from './controllers/teamController';
-import { getCollections, getCollection, getCollectionItems } from './controllers/gisController';
+import {
+  getCollections,
+  getCollection,
+  getCollectionItems,
+  getCollectionItem,
+  getConformance,
+  getLandingPage,
+  getQueryables,
+} from './controllers/gisController';
 import { getTile, getTileJson } from './controllers/tileController';
 import { MOCK_DATA } from './mockData';
 
@@ -24,11 +32,15 @@ app.get('/api/v1/health', (req, res) => {
   res.status(200).json({ status: 'ok', timestamp: new Date().toISOString(), mockMode: USE_MOCK });
 });
 
-// GIS 要素服务（OGC API - Features 风格），始终走数据库图层目录
+// GIS 要素服务（OGC API - Features：landing / conformance / collections / items / queryables + MVT 瓦片），始终走数据库图层目录
+app.get('/api/v1', getLandingPage);
+app.get('/api/v1/conformance', getConformance);
 app.get('/api/v1/collections', getCollections);
+app.get('/api/v1/collections/:layerId/items/:featureId', getCollectionItem);
+app.get('/api/v1/collections/:layerId/items', getCollectionItems);
+app.get('/api/v1/collections/:layerId/queryables', getQueryables);
 app.get('/api/v1/collections/:layerId/tiles', getTileJson);
 app.get('/api/v1/collections/:layerId/tiles/:z/:x/:y.mvt', getTile);
-app.get('/api/v1/collections/:layerId/items', getCollectionItems);
 app.get('/api/v1/collections/:layerId', getCollection);
 
 if (USE_MOCK) {

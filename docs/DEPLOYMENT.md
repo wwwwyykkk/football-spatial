@@ -158,7 +158,10 @@ Invoke-WebRequest "http://localhost:3100/api/v1/collections/events/tiles/0/0/0.m
 
 - [ ] `GET /api/v1/health` 返回 `200`，`mockMode: false`
 - [ ] `GET /` 返回前端页面，刷新任意路由不 404
-- [ ] `GET /api/v1/collections` 返回 6 个图层
+- [ ] `GET /api/v1` 返回 OGC 落地页，`GET /api/v1/conformance` 返回 3 个一致性类
+- [ ] `GET /api/v1/collections` 返回 6 个图层，且每个图层带 `self / items / queryables` 链接
+- [ ] `GET /api/v1/collections/events/items?limit=2` 返回 `numberMatched`、`next` 链接与 `application/geo+json`
+- [ ] `GET /api/v1/collections/events/queryables` 返回 JSON Schema（`application/schema+json`）
 - [ ] `GET /api/v1/collections/events/tiles` 返回 TileJSON（`tilejson: 3.0.0`）
 - [ ] `GET /api/v1/collections/events/tiles/0/0/0.mvt?match_id=<id>` 返回 `application/vnd.mapbox-vector-tile` 且非空
 - [ ] 前端能选择比赛、打开事件瓦片、计算 Voronoi、展示传球网络

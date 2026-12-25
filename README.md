@@ -10,14 +10,14 @@
 
 ## 核心特性
 
-- **GIS 要素服务**：`layer_catalog` 驱动的 `/api/v1/collections`、`/:id`、`/:id/items`，支持 `bbox`、`match_id`、`event_uuid`、`limit/offset` 过滤，返回 GeoJSON FeatureCollection。
+- **GIS 要素服务（OGC API - Features）**：`/api/v1` 落地页、`/conformance`、`layer_catalog` 驱动的 `/collections`、`/:id`、`/:id/items`（`numberMatched`、`numberReturned`、`timeStamp`、分页 `links`、`application/geo+json`）、`/:id/items/:featureId`、`/:id/queryables`（JSON Schema 2020-12），支持 `bbox`、`match_id`、`event_uuid`、`limit/offset` 过滤，错误统一 RFC 7807 `application/problem+json`。
 - **MVT 矢量瓦片**：基于 PostGIS `ST_AsMVT` / `ST_AsMVTGeom` 的自定义球场局部瓦片矩阵（`z 0–6`，extent `[0,0,120,80]`，XYZ y 轴向下），输出 TileJSON 与 `.mvt` 二进制，前端 OpenLayers `VectorTileLayer` 直接渲染事件瓦片。
 - **Voronoi 空间控制率**：PostGIS `ST_VoronoiPolygons`（`extend_to` 覆盖整个 120×80 球场）+ 最近球员映射 + 裁剪，单元落库 `voronoi_cells`；整场控制率按面积口径聚合，事件占比仅作对照。
 - **传球网络**：由事件聚合物化为 `pass_network_nodes` / `pass_network_edges` 要素表，前端通过要素服务直接加载。
 - **其它分析**：1m 网格热力图、xG 汇总、10 分钟时间轴、球队风格六维画像与球队对比。
 - **可复现数据链路**：Python ETL 支持批量事务、幂等重导、字段语义修正；迁移文件带 sha256 校验与 baseline 记录。
 - **可上线部署**：单 Docker 镜像同源托管前端 + API，启动自动迁移；带 Render Blueprint 配置，见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
-- **工程化**：Docker Compose、迁移运行器、215 个后端单测、26 个真实 PostGIS 集成测试、97 个前端单测、29 个 Playwright E2E。
+- **工程化**：Docker Compose、迁移运行器、220 个后端单测、30 个真实 PostGIS 集成测试、97 个前端单测、29 个 Playwright E2E。
 
 ## 整体架构
 
@@ -27,7 +27,7 @@ flowchart LR
     B --> C[("PostGIS 规范表<br/>matches / players / events / player_positions")]
     C --> D["空间分析 SQL<br/>Voronoi / 控域率 / 传球网络 / 热力"]
     D --> E[("物化要素表<br/>voronoi_cells / pass_network_nodes / pass_network_edges")]
-    C --> F["OGC API - Features 风格要素服务<br/>/collections /items"]
+    C --> F["OGC API - Features 要素服务<br/>/collections /items /queryables"]
     E --> F
     C --> T["MVT 矢量瓦片<br/>ST_AsMVT /collections/:id/tiles"]
     E --> T
@@ -151,8 +151,8 @@ docker compose up -d --build
 
 | 范围 | 命令（对应目录） | 当前结果 |
 |---|---|---|
-| 后端单元/集成（mock DB） | `cd backend && npm test` | 22 套件 / 215 用例通过 |
-| 真实 PostGIS 集成测试 | `cd backend && npm run test:db` | 26 用例通过（独立库 `football_gis_test`，自动重建/清理） |
+| 后端单元/集成（mock DB） | `cd backend && npm test` | 22 套件 / 220 用例通过 |
+| 真实 PostGIS 集成测试 | `cd backend && npm run test:db` | 30 用例通过（独立库 `football_gis_test`，自动重建/清理） |
 | 后端构建 | `cd backend && npm run build` | 通过 |
 | 前端单测 | `cd frontend && npm test` | 4 文件 / 97 用例通过 |
 | 前端 lint | `cd frontend && npm run lint` | 通过（ESLint 8 + `@typescript-eslint`） |
@@ -160,19 +160,26 @@ docker compose up -d --build
 | 端到端 | `cd frontend && npx playwright test` | 29 用例通过（需先启动前后端，使用本机 Chrome） |
 
 - `npm run test:db` 依赖 Docker 中可用的 PostGIS 与 `backend/.env` 的 `DATABASE_URL`（`football` 账号需有 `CREATEDB`）；`globalSetup.js` 重建 `football_gis_test`、跑完全部迁移并写入测试种子，`globalTeardown.js` 删除测试库，不触碰开发库 `football_gis`。
-- 真实库用例覆盖：迁移执行记录与 checksum 漂移、SRID 0、要素服务过滤/分页、Voronoi 落库与缓存、整场控域率统一口径、传球网络物化幂等，以及 `ST_AsMVT` 矢量瓦片（TileJSON、过滤、二进制解码、属性白名单、空瓦片与非法坐标）。
+- 真实库用例覆盖：迁移执行记录与 checksum 漂移、SRID 0、要素服务过滤/分页、OGC API 完整化（落地页、conformance、links、`numberMatched`、单要素、queryables）、Voronoi 落库与缓存、整场控域率统一口径、传球网络物化幂等，以及 `ST_AsMVT` 矢量瓦片（TileJSON、过滤、二进制解码、属性白名单、空瓦片与非法坐标）。
 
 ## API 一览
 
-### 要素服务（OGC API - Features 风格）
+### 要素服务（OGC API - Features）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/collections` | 列出 `layer_catalog` 注册的全部图层及统计信息 |
-| GET | `/api/v1/collections/:layerId` | 单个图层元数据 |
-| GET | `/api/v1/collections/:layerId/items` | 要素查询：`bbox=minx,miny,maxx,maxy`、`match_id`、`event_uuid`、`limit`（默认 100 / 最大 1000）、`offset` |
+| GET | `/api/v1` | 落地页：服务标题、描述与 `links`（`self` / `conformance` / `data`） |
+| GET | `/api/v1/conformance` | 一致性声明：`core`、`geojson`、`queryables` |
+| GET | `/api/v1/collections` | 列出 `layer_catalog` 注册的全部图层及统计信息，每个图层带 `links`（`self` / `items` / `queryables`） |
+| GET | `/api/v1/collections/:layerId` | 单个图层元数据（含 `links`） |
+| GET | `/api/v1/collections/:layerId/items` | 要素查询：`bbox=minx,miny,maxx,maxy`、`match_id`、`event_uuid`、`limit`（默认 100 / 最大 1000）、`offset`；返回 `FeatureCollection`，含 `numberMatched`、`numberReturned`、`timeStamp` 与 `self/collection/next/prev` 链接，媒体类型 `application/geo+json` |
+| GET | `/api/v1/collections/:layerId/items/:featureId` | 按要素 ID 返回单个 GeoJSON `Feature`；不存在返回 404 |
+| GET | `/api/v1/collections/:layerId/queryables` | 图层可查询字段（JSON Schema 2020-12，`application/schema+json`，排除几何列） |
 
 已注册图层：`pitch`、`events`、`player_positions`、`voronoi_cells`、`pass_network_nodes`、`pass_network_edges`。
+
+- 错误统一返回 RFC 7807 Problem Details（`application/problem+json`：`type`/`title`/`status`/`detail`），并保留旧版 `error` 字段兼容既有客户端。
+- `links` 均为相对路径（相对 API 根 `/api/v1`），`next`/`prev` 链接保留 `bbox`、`match_id`、`event_uuid`、`limit`、`offset` 参数，可直接用于 QGIS 等 OGC API - Features 客户端的翻页。
 
 ### 矢量瓦片（MVT，基于 PostGIS `ST_AsMVT`）
 
@@ -238,6 +245,7 @@ docker compose up -d --build
 | `GET /matches/:id/passing-network` | 缓存命中约 47–55 ms，首次物化约 0.65 s |
 | `GET /matches/:id/heatmap` | 约 12 ms |
 | `GET /collections/player_positions/items?limit=1000` | 约 116 ms |
+| `GET /collections/events/items?match_id=3869685&limit=100` | 约 50 ms（含 `numberMatched` 计数，`numberMatched=4352`） |
 | 单帧 Voronoi | 20 个单元，面积合计 9600.00 m² |
 | `GET /collections/events/tiles/0/0/0.mvt?match_id=3869685` | 约 315 KB，26–70 ms（整场事件一块 z0 瓦片） |
 | `events` z1 单块瓦片 | 60–85 KB（4 块切分） |
@@ -248,7 +256,7 @@ docker compose up -d --build
 
 - StatsBomb 360 冻结帧不含球员 ID：ETL 中 actor 与 keeper 精确映射，其余同队球员按出场阵容顺序映射（启发式）；**球队级控域可靠，球员级 Voronoi 归属为近似**。
 - 控域为静态欧氏 Voronoi，整场仅抽样 20 帧；10 分钟时间轴桶若无采样帧会回落到 0.5。
-- 接口中的要素服务是 OGC API - Features 风格子集：尚无 `/conformance`、`links`、`numberMatched`、`queryables`。
+- OGC API - Features 已实现 Core / GeoJSON / Queryables 常用子集（落地页、`conformance`、`links`、`numberMatched`、单要素、`queryables`、Problem Details）；尚未实现 `datetime`、CQL2 `filter`、多 CRS（`bbox-crs`）、HTML 表示与 OpenAPI 描述，也尚未在 QGIS/GeoServer 中实测互操作。
 - 矢量瓦片为自定义球场局部矩阵（非 OGC API - Tiles）；异步任务、3D 视图尚未实现；`/pitch-control` 返回 501。
 - 前端仍为单页 `App.tsx`，Voronoi 读取旧接口 `/matches/:id/voronoi`（传球网络与事件瓦片已走要素集合/瓦片服务）；无图层管理/URL 状态。
 - ETL 仅支持 StatsBomb；`TeamStyleService` 为固定阈值启发式，`confidence` 目前为常量 0.8。
@@ -257,7 +265,7 @@ docker compose up -d --build
 
 **下一步（按投入产出排序）**
 
-1. OGC API 完整化 + GeoServer/QGIS 互操作验证。
+1. GeoServer / QGIS 互操作验证：QGIS 添加 OGC API - Features 图层读取线上 `/api/v1`，或用 GeoServer 代理发布 WFS。
 2. 控域升级：全帧/步长采样、运动学权重、`control_timeline` 要素表；球队形态与 xT 网格。
 3. 前端拆分（组件/样式/请求缓存）、图层管理器、deck.gl 时空回放。
 4. CI（lint / build / 单测 / 真实 PostGIS 测试）。
